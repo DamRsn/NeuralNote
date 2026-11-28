@@ -5,11 +5,13 @@
 #include "NeuralNoteMainView.h"
 
 #include "ComputeDevices.h"
+#include "CrashReporter.h"
 #include "MidiFileWriter.h"
 #include "NeuralNoteTooltips.h"
 #include "NNFileUtils.h"
 #include "NnFonts.h"
 #include "NnGlobalSettings.h"
+#include "NnLogger.h"
 #include "NnLook.h"
 #include "PluginEditor.h"
 
@@ -239,35 +241,59 @@ void NeuralNoteMainView::_buildSettingsMenu()
     String device_menu_name = "Compute device";
 
     if (const std::vector<msl::Device>* devices = ComputeDevices::tryGet()) {
+        // Against the model a transcription would load. Only devices an earlier load tried are marked.
+        std::optional<ComputeDevices::Support> support;
+
+        if (const auto model_size = NNFileUtils::getInstalledModelSize(NnGlobalSettings::getModelSize())) {
+            support = ComputeDevices::knownSupport(*model_size);
+        }
+
+        const auto is_supported = [&support](std::size_t inIndex) {
+            return !support.has_value() || !(*support)[inIndex].has_value() || (*support)[inIndex]->supported();
+        };
+
         const auto is_selected = [devices](std::optional<std::size_t> inIndex) {
             return ComputeDevices::resolve(*devices, NnGlobalSettings::getComputeDevice()) == inIndex;
         };
 
-        const auto add_device_item =
-            [&](const String& inLabel, std::optional<std::size_t> inIndex, const ComputeDeviceChoice& inChoice) {
-                auto device_item = PopupMenu::Item(inLabel);
-                device_item.setID(++item_id);
-                device_item.setEnabled(true);
-                mSettingsMenuItemsShouldBeTicked.emplace_back(device_item.itemID,
-                                                              [is_selected, inIndex] { return is_selected(inIndex); });
-                device_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
-                device_item.setAction([this, inChoice] {
-                    NnGlobalSettings::setComputeDevice(inChoice);
-                    _refreshSettingsMenu();
-                });
-                device_menu.addItem(device_item);
-            };
+        const auto add_device_item = [&](const String& inLabel,
+                                         std::optional<std::size_t> inIndex,
+                                         const ComputeDeviceChoice& inChoice,
+                                         bool inEnabled) {
+            auto device_item = PopupMenu::Item(inLabel);
+            device_item.setID(++item_id);
+            device_item.setEnabled(inEnabled);
+            mSettingsMenuItemsShouldBeEnabled.emplace_back(device_item.itemID, [inEnabled] { return inEnabled; });
+            mSettingsMenuItemsShouldBeTicked.emplace_back(device_item.itemID,
+                                                          [is_selected, inIndex] { return is_selected(inIndex); });
+            device_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
+            device_item.setAction([this, inChoice] {
+                NnGlobalSettings::setComputeDevice(inChoice);
+                _refreshSettingsMenu();
+            });
+            device_menu.addItem(device_item);
+        };
 
-        const String auto_label = "Auto (" + String(ComputeDevices::label(*devices, msl::autoDevice(*devices))) + ")";
+        const String auto_label =
+            "Auto (" + String(ComputeDevices::label(*devices, ComputeDevices::autoIndex(*devices, support))) + ")";
         const auto selected = ComputeDevices::resolve(*devices, NnGlobalSettings::getComputeDevice());
         device_menu_name +=
             ": " + (selected.has_value() ? String(ComputeDevices::label(*devices, *selected)) : auto_label);
 
-        add_device_item(auto_label, std::nullopt, {});
+        add_device_item(auto_label, std::nullopt, {}, true);
         device_menu.addSeparator();
 
         for (std::size_t i = 0; i < devices->size(); ++i) {
-            add_device_item(ComputeDevices::label(*devices, i), i, ComputeDevices::choiceFor(*devices, i));
+            const String device_label = ComputeDevices::label(*devices, i);
+
+            const bool created = !support.has_value() || !(*support)[i].has_value() || (*support)[i]->created();
+
+            add_device_item(is_supported(i) ? device_label
+                            : created       ? device_label + " (not supported)"
+                                            : device_label + " (unavailable)",
+                            i,
+                            ComputeDevices::choiceFor(*devices, i),
+                            is_supported(i));
         }
     }
 
@@ -357,6 +383,66 @@ void NeuralNoteMainView::_buildSettingsMenu()
     }
 
     mSettingsMenu->addSubMenu("MIDI export on channel overflow", overflow_menu);
+
+#if JUCE_WINDOWS
+    mSettingsMenu->addSeparator();
+
+    PopupMenu crash_menu;
+
+    auto crash_reports_item = PopupMenu::Item("Enable crash reports");
+    crash_reports_item.setID(++item_id);
+    crash_reports_item.setEnabled(true);
+    mSettingsMenuItemsShouldBeTicked.emplace_back(crash_reports_item.itemID,
+                                                  [] { return SharedResourcePointer<CrashReporter>()->isEnabled(); });
+    crash_reports_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
+    crash_reports_item.setAction([this] {
+        const SharedResourcePointer<CrashReporter> crash_reporter;
+        crash_reporter->setEnabled(!crash_reporter->isEnabled());
+        _refreshSettingsMenu();
+    });
+    crash_menu.addItem(crash_reports_item);
+
+    auto open_crash_reports_item = PopupMenu::Item("Open crash reports folder");
+    open_crash_reports_item.setID(++item_id);
+    open_crash_reports_item.setEnabled(true);
+    open_crash_reports_item.setAction([] { NNFileUtils::openDirectory(NNFileUtils::getCrashReportsDirectory()); });
+    crash_menu.addItem(open_crash_reports_item);
+
+    mSettingsMenu->addSubMenu("Crash reports", crash_menu);
+#endif
+
+    mSettingsMenu->addSeparator();
+
+    PopupMenu logs_menu;
+    PopupMenu log_level_menu;
+
+    for (const auto& [level, label]: {std::pair {NnLogger::Level::Debug, "Debug"},
+                                      std::pair {NnLogger::Level::Info, "Info"},
+                                      std::pair {NnLogger::Level::Warning, "Warning"},
+                                      std::pair {NnLogger::Level::Error, "Error"}}) {
+        auto level_item = PopupMenu::Item(label);
+        level_item.setID(++item_id);
+        level_item.setEnabled(true);
+        mSettingsMenuItemsShouldBeTicked.emplace_back(
+            level_item.itemID, [item_level = level] { return NnLogger::getLevel() == item_level; });
+        level_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
+        level_item.setAction([this, item_level = level] {
+            NnLogger::setLevel(item_level);
+            NnGlobalSettings::setLogLevel(item_level);
+            _refreshSettingsMenu();
+        });
+        log_level_menu.addItem(level_item);
+    }
+
+    logs_menu.addSubMenu("Log level", log_level_menu);
+
+    auto open_logs_item = PopupMenu::Item("Open logs folder");
+    open_logs_item.setID(++item_id);
+    open_logs_item.setEnabled(true);
+    open_logs_item.setAction([] { NNFileUtils::openDirectory(NNFileUtils::getLogsDirectory()); });
+    logs_menu.addItem(open_logs_item);
+
+    mSettingsMenu->addSubMenu("Logs", logs_menu);
 
     auto check_updates_item = PopupMenu::Item("Check for updates");
     check_updates_item.setID(++item_id);

@@ -7,7 +7,9 @@
 #include "NeuralNoteTooltips.h"
 #include "NNFileUtils.h"
 #include "NnFonts.h"
+#include "NnGlobalSettings.h"
 #include "NnIcons.h"
+#include "NnLogger.h"
 #include "NnLook.h"
 #include "PluginProcessor.h"
 
@@ -133,7 +135,8 @@ void NnToolbar::updateEnablements()
 
     // Not while recording: clearing would stop the recording behind the record button's back.
     const State state = mProcessor.getState();
-    mClearButton.setEnabled(state == AudioLoaded || state == Processing || state == PopulatedAudioAndMidiRegions);
+    mClearButton.setEnabled(state == AudioLoaded || state == Processing || state == Paused
+                            || state == PopulatedAudioAndMidiRegions);
 
     resized();
     repaint();
@@ -145,7 +148,7 @@ void NnToolbar::_exportMidiFile()
         NNFileUtils::getMidiExportFileName(mProcessor.getSourceAudioManager()->getDroppedFilename());
 
     mFileChooser = std::make_shared<juce::FileChooser>(
-        "Export MIDI", NNFileUtils::getDefaultMidiExportDirectory().getChildFile(filename), "*.mid");
+        "Export MIDI", NnGlobalSettings::getMidiExportDirectory().getChildFile(filename), "*.mid");
 
     mFileChooser->launchAsync(
         juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -169,9 +172,13 @@ void NnToolbar::_exportMidiFile()
                                               overflow_mode);
 
             if (!success) {
+                NnLogger::write(NnLogger::Level::Error, "NnToolbar: Could not write the MIDI file.");
                 juce::NativeMessageBox::showMessageBoxAsync(
                     juce::MessageBoxIconType::NoIcon, "Error", "Could not write the MIDI file.");
+                return;
             }
+
+            NnGlobalSettings::setMidiExportDirectory(file.getParentDirectory());
         });
 }
 
@@ -179,10 +186,11 @@ void NnToolbar::_clearOneStep()
 {
     switch (mProcessor.getState()) {
         case Processing:
-            // A cancelled run ends in clearTranscription(), so the audio stays for the next click.
-            mProcessor.getTranscriptionManager()->cancelTranscription();
+            // A discarded run ends in clearTranscription(), so the audio stays for the next click.
+            mProcessor.getTranscriptionManager()->discardTranscription();
             break;
 
+        case Paused:
         case PopulatedAudioAndMidiRegions:
             mProcessor.clearTranscription();
             break;

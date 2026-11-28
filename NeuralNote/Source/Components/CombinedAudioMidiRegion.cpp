@@ -4,6 +4,8 @@
 
 #include "CombinedAudioMidiRegion.h"
 
+#include "NnLogger.h"
+
 CombinedAudioMidiRegion::CombinedAudioMidiRegion(NeuralNoteAudioProcessor* processor, Keyboard& keyboard)
     : mProcessor(processor)
     , mKeyboard(keyboard)
@@ -45,7 +47,8 @@ bool CombinedAudioMidiRegion::isInterestedInFileDrag(const StringArray& files)
     const State state = mProcessor->getState();
 
     // Anything but a run in flight or a recording: dropping replaces whatever is loaded.
-    return state == EmptyAudioAndMidiRegions || state == AudioLoaded || state == PopulatedAudioAndMidiRegions;
+    return state == EmptyAudioAndMidiRegions || state == AudioLoaded || state == Paused
+           || state == PopulatedAudioAndMidiRegions;
 }
 
 void CombinedAudioMidiRegion::mouseWheelMove(const MouseEvent& event, const MouseWheelDetails& wheel)
@@ -86,22 +89,32 @@ void CombinedAudioMidiRegion::filesDropped(const StringArray& files, int x, int 
     ignoreUnused(y);
     mAudioRegion.setIsFileOver(false);
 
-    if (_isFileTypeSupported(files[0])) {
-        bool success = mProcessor->getSourceAudioManager()->onFileDrop(files[0]);
+    loadAudioFile(files[0]);
+}
 
-        if (success) {
-            refreshForAudioLength();
-        }
-
-        repaint();
-    } else {
+bool CombinedAudioMidiRegion::loadAudioFile(const String& inPath)
+{
+    if (!_isFileTypeSupported(inPath)) {
         auto supported_format_string = mSupportedAudioFileExtensions.joinIntoString(", ");
 
+        NnLogger::write(NnLogger::Level::Warning,
+                        "CombinedAudioMidiRegion: Could not load the file: unsupported format ("
+                            + juce::File(inPath).getFileExtension() + ").");
         juce::NativeMessageBox::showMessageBoxAsync(
             juce::MessageBoxIconType::NoIcon,
             "Could not load the file.",
             "Check your file format (Accepted formats: " + supported_format_string + ").");
+        return false;
     }
+
+    bool success = mProcessor->getSourceAudioManager()->onFileDrop(inPath);
+
+    if (success) {
+        refreshForAudioLength();
+    }
+
+    repaint();
+    return success;
 }
 
 void CombinedAudioMidiRegion::fileDragEnter(const StringArray& files, int x, int y)
