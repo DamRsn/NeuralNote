@@ -58,7 +58,11 @@ if $uninstall; then
     rm -f "$app" "$desktop_file" "$icon"
     refresh_desktop
     echo "NeuralNote removed."
-    echo "Downloaded models and settings are kept in ${XDG_CONFIG_HOME:-$HOME/.config}/NeuralNote; delete that folder to remove them too."
+    if $system; then
+        echo "Downloaded models and settings are kept in each user's ~/.config/NeuralNote; delete it to remove them too."
+    else
+        echo "Downloaded models and settings are kept in ${XDG_CONFIG_HOME:-$HOME/.config}/NeuralNote; delete that folder to remove them too."
+    fi
     exit 0
 fi
 
@@ -128,7 +132,10 @@ echo "Installed the NeuralNote app to $app"
 echo "Installed the NeuralNote VST3 to $vst3"
 
 # The GPU is optional: without the Vulkan loader, NeuralNote transcribes on the CPU.
-if ! { /sbin/ldconfig -p 2> /dev/null || ldconfig -p 2> /dev/null; } | grep -q "libvulkan\.so\.1 "; then
+# Captured first: piped into grep -q, ldconfig would die of SIGPIPE and fail the pipeline.
+libraries="$(/sbin/ldconfig -p 2> /dev/null || ldconfig -p 2> /dev/null || true)"
+
+if ! grep -q "libvulkan\.so\.1 " <<< "$libraries"; then
     echo
     echo "Vulkan was not found, so NeuralNote will transcribe on the CPU, which is much slower than on a GPU."
     hint="$(package_hint "libvulkan1 mesa-vulkan-drivers" "vulkan-loader mesa-vulkan-drivers" "vulkan-icd-loader")"
