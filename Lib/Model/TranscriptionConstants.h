@@ -21,12 +21,16 @@ static constexpr double FIXED_NOTE_AMPLITUDE = 100.0 / 127.0;
 static constexpr int MIN_MIDI_NOTE = 0;
 static constexpr int MAX_MIDI_NOTE = 127;
 
-/** The three MuScriptor checkpoints. Nothing else can be loaded. */
-enum class ModelSize { Small, Medium, Large };
+/**
+ * The checkpoints that can be loaded, in the order the model panel lists them: MuScriptor's three
+ * sizes, and dettato's one, which is another model behind the same picker rather than a size of anything.
+ */
+enum class ModelSize { Small, Medium, Large, Dettato };
 
 static constexpr ModelSize DEFAULT_MODEL_SIZE = ModelSize::Medium;
 
-static constexpr std::array<ModelSize, 3> ALL_MODEL_SIZES = {ModelSize::Small, ModelSize::Medium, ModelSize::Large};
+static constexpr std::array<ModelSize, 4> ALL_MODEL_SIZES = {
+    ModelSize::Small, ModelSize::Medium, ModelSize::Large, ModelSize::Dettato};
 
 /** The name the converter gives this size, and what global.settings stores. */
 inline const char* modelSizeToString(ModelSize inModelSize)
@@ -38,6 +42,8 @@ inline const char* modelSizeToString(ModelSize inModelSize)
             return "medium";
         case ModelSize::Large:
             return "large";
+        case ModelSize::Dettato:
+            return "dettato";
     }
 
     return "medium";
@@ -53,6 +59,8 @@ inline const char* modelSizeToDisplayName(ModelSize inModelSize)
             return "Medium";
         case ModelSize::Large:
             return "Large";
+        case ModelSize::Dettato:
+            return "Dettato";
     }
 
     return "Medium";
