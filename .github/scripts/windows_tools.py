@@ -3,26 +3,28 @@
 
 - The Visual Studio developer environment, for the Windows SDK and its tools.
   Nothing is compiled with cl.
-- clang-cl, lld-link, llvm-lib and llvm-rc from the LLVM the runner image ships.
-  CC and CXX also reach ggml's nested vulkan-shaders-gen build, which sees only
-  the environment.
+- clang-cl, lld-link, llvm-lib and llvm-rc from the LLVM release, in
+  C:\\LLVM\\<version>, unpacked unless they are already there (restored from
+  the cache). CC and CXX also reach ggml's nested vulkan-shaders-gen build,
+  which sees only the environment.
 - The Vulkan SDK in C:\\VulkanSDK\\<version>, installed unless it is already
   there (restored from the cache).
 - ccache.
 
-Versions and digests come from VULKAN_SDK_VERSION, VULKAN_SDK_SHA256,
-CCACHE_VERSION and CCACHE_SHA256.
+Versions and digests come from LLVM_VERSION, LLVM_SHA256, VULKAN_SDK_VERSION,
+VULKAN_SDK_SHA256, CCACHE_VERSION and CCACHE_SHA256.
 """
 
 import hashlib
 import os
 import shutil
 import subprocess
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
 
-LLVM_BIN = Path(r"C:\Program Files\LLVM\bin")
+LLVM_TOOLS = ("clang-cl", "lld-link", "llvm-lib", "llvm-rc")
 VSWHERE = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
 TEMP = Path(os.environ["RUNNER_TEMP"])
 
@@ -100,8 +102,35 @@ def install_ccache(version: str, sha256: str) -> Path:
     return TEMP / f"ccache-{version}-windows-x86_64" / "ccache.exe"
 
 
-def llvm_tool(name: str) -> Path:
-    tool = LLVM_BIN / f"{name}.exe"
+def install_llvm(version: str, sha256: str) -> Path:
+    """Unpacks only the tools and clang's resource directory, a few percent of the release."""
+    root = Path(rf"C:\LLVM\{version}")
+
+    if all((root / "bin" / f"{tool}.exe").exists() for tool in LLVM_TOOLS):
+        print(f"LLVM {version} already in {root}")
+        return root
+
+    name = f"clang+llvm-{version}-x86_64-pc-windows-msvc"
+    archive = TEMP / f"{name}.tar.xz"
+    download(f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/{name}.tar.xz", sha256, archive)
+
+    wanted = {f"{name}/bin/{tool}.exe" for tool in LLVM_TOOLS}
+    resource_dir = f"{name}/lib/clang/{version.split('.')[0]}/"
+
+    # A stream, so the archive is decompressed once rather than once per extracted member.
+    with tarfile.open(archive, "r|xz") as tar:
+        for member in tar:
+            if member.isfile() and (member.name in wanted or member.name.startswith(resource_dir)):
+                member.name = member.name.removeprefix(f"{name}/")
+                tar.extract(member, root, filter="data")
+
+    archive.unlink()
+
+    return root
+
+
+def llvm_tool(root: Path, name: str) -> Path:
+    tool = root / "bin" / f"{name}.exe"
 
     if not tool.exists():
         raise SystemExit(f"{tool} not found")
@@ -116,12 +145,13 @@ def main() -> None:
     variables["VULKAN_SDK"] = str(install_vulkan_sdk(env["VULKAN_SDK_VERSION"], env["VULKAN_SDK_SHA256"]))
     variables["CCACHE_EXE"] = install_ccache(env["CCACHE_VERSION"], env["CCACHE_SHA256"]).as_posix()
 
-    clang_cl = llvm_tool("clang-cl").as_posix()
+    llvm = install_llvm(env["LLVM_VERSION"], env["LLVM_SHA256"])
+    clang_cl = llvm_tool(llvm, "clang-cl").as_posix()
     variables["CC"] = clang_cl
     variables["CXX"] = clang_cl
-    variables["RC"] = llvm_tool("llvm-rc").as_posix()
-    variables["CMAKE_LINKER"] = llvm_tool("lld-link").as_posix()
-    variables["CMAKE_AR"] = llvm_tool("llvm-lib").as_posix()
+    variables["RC"] = llvm_tool(llvm, "llvm-rc").as_posix()
+    variables["CMAKE_LINKER"] = llvm_tool(llvm, "lld-link").as_posix()
+    variables["CMAKE_AR"] = llvm_tool(llvm, "llvm-lib").as_posix()
 
     subprocess.run([clang_cl, "--version"], check=True)
 
