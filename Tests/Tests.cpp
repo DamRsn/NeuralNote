@@ -902,12 +902,17 @@ void testDettatoProgramsFoldOntoGroupPrograms()
               "folding program " + std::to_string(program) + " twice changes nothing");
     }
 
-    // A program, and the one it is played with. 96 is the one MuScriptor gives to its drums.
-    constexpr std::array<std::pair<int, int>, 15> FOLDS = {{{0, 0},
+    // A program, and the one it is played with. 3, 6 and 7 are acoustic piano and 35 is acoustic
+    // bass, though the group just below each of them is electric. 96 is the one MuScriptor gives to
+    // its drums.
+    constexpr std::array<std::pair<int, int>, 18> FOLDS = {{{0, 0},
+                                                            {3, 0},
                                                             {4, 2},
-                                                            {6, 2},
+                                                            {6, 0},
+                                                            {7, 0},
                                                             {13, 8},
                                                             {21, 16},
+                                                            {35, 32},
                                                             {38, 33},
                                                             {44, 48},
                                                             {54, 52},
@@ -922,6 +927,59 @@ void testDettatoProgramsFoldOntoGroupPrograms()
     for (const auto& [program, folded]: FOLDS) {
         check(DettatoEngine::playableProgram(program) == folded,
               "program " + std::to_string(program) + " folds onto " + std::to_string(folded));
+    }
+}
+
+// The reference's groups, as muscriptor.cpp's test vectors list them: every program in a group is
+// played with the group's first one, and a program that has a group of its own is played as it is.
+
+void testDettatoProgramsFoldAsTheReferenceGroupsThem()
+{
+    const File tables_file(MUSCRIPTOR_TABLES_JSON);
+    const var tables = JSON::parse(tables_file);
+    const var group_program_map = tables["instrument_groups"]["group_program_map"];
+
+    check(group_program_map.isObject(),
+          "muscriptor.cpp's tables.json is read: " + tables_file.getFullPathName().toStdString());
+
+    if (!group_program_map.isObject()) {
+        return;
+    }
+
+    std::array<bool, msl::DRUM_PROGRAM> seen {};
+
+    for (const NamedValue& group: group_program_map.getDynamicObject()->getProperties()) {
+        const Array<var>* programs = group.value.getArray();
+
+        if (programs == nullptr || programs->isEmpty()) {
+            continue;
+        }
+
+        const int first = programs->getFirst();
+
+        for (const var& member: *programs) {
+            const int program = member;
+
+            if (program < 0 || program >= msl::DRUM_PROGRAM) {
+                check(false, "a program of the reference is a MIDI program: " + std::to_string(program));
+                continue;
+            }
+
+            seen[static_cast<std::size_t>(program)] = true;
+
+            // The reference's drums: dettato's 96 is its synth effects, played as a synth pad.
+            if (program == 96) {
+                continue;
+            }
+
+            check(DettatoEngine::playableProgram(program) == first,
+                  "program " + std::to_string(program) + " folds onto " + std::to_string(first)
+                      + ", the first of its group in the reference");
+        }
+    }
+
+    for (int program = 0; program < msl::DRUM_PROGRAM; program++) {
+        check(seen[static_cast<std::size_t>(program)], "the reference groups program " + std::to_string(program));
     }
 }
 
@@ -1229,6 +1287,7 @@ int main()
 
     testDettatoNotesBecomeNoteEvents();
     testDettatoProgramsFoldOntoGroupPrograms();
+    testDettatoProgramsFoldAsTheReferenceGroupsThem();
     testFoldedProgramsHaveAPresetInTheSoundfont();
     testDettatoFindsItsDeviceByBackendAndName();
     testDettatoFailsWithoutItsCheckpoint();

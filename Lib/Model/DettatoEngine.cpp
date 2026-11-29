@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <expected>
 #include <span>
+#include <vector>
 
 #include <JuceHeader.h>
 
@@ -18,6 +19,46 @@ namespace
 {
 // From here up MuScriptor gives every program a group of its own, and the soundfont a preset.
 constexpr int FIRST_UNGROUPED_PROGRAM = 97;
+
+// MT3_FULL_PLUS's groups of the General MIDI programs below 96, as muscriptor.cpp's
+// testdata/vectors/tables.json lists them (instrument_groups.group_program_map). A group's first
+// program is the one MuScriptor emits for it. Not every group is a run of consecutive programs:
+// honky-tonk piano (3), harpsichord (6) and clavinet (7) are acoustic piano, and fretless bass (35)
+// is acoustic bass. 96 is the reference's drums, and is left out.
+const std::vector<std::vector<int>> PROGRAM_GROUPS = {{0, 1, 3, 6, 7},
+                                                      {2, 4, 5},
+                                                      {8, 9, 10, 11, 12, 13, 14, 15},
+                                                      {16, 17, 18, 19, 20, 21, 22, 23},
+                                                      {24, 25},
+                                                      {26, 27, 28},
+                                                      {29, 30, 31},
+                                                      {32, 35},
+                                                      {33, 34, 36, 37, 38, 39},
+                                                      {40},
+                                                      {41},
+                                                      {42},
+                                                      {43},
+                                                      {46},
+                                                      {47},
+                                                      {48, 49, 44, 45},
+                                                      {50, 51},
+                                                      {52, 53, 54},
+                                                      {55},
+                                                      {56, 59},
+                                                      {57},
+                                                      {58},
+                                                      {60},
+                                                      {61, 62, 63},
+                                                      {64, 65},
+                                                      {66},
+                                                      {67},
+                                                      {68},
+                                                      {69},
+                                                      {70},
+                                                      {71},
+                                                      {72, 73, 74, 75, 76, 77, 78, 79},
+                                                      {80, 81, 82, 83, 84, 85, 86, 87},
+                                                      {88, 89, 90, 91, 92, 93, 94, 95}};
 } // namespace
 
 void DettatoEngine::reset()
@@ -51,53 +92,26 @@ std::vector<NoteEvent> DettatoEngine::toNoteEvents(const dtt::Transcription& inT
 
 int DettatoEngine::playableProgram(int inProgram)
 {
-    using Group = msl::InstrumentGroup;
-
     jassert(inProgram >= 0 && inProgram < msl::DRUM_PROGRAM);
 
     if (inProgram >= FIRST_UNGROUPED_PROGRAM) {
         return inProgram;
     }
 
-    // The programs whose group is not the nearest one below them.
-    switch (inProgram) {
-        // Tremolo and pizzicato strings, which follow the contrabass. dettato writes its string
-        // ensemble as 44.
-        case 44:
-        case 45:
-            return msl::programFor(Group::StringEnsemble);
-
-        // The muted trumpet, which follows the tuba.
-        case 59:
-            return msl::programFor(Group::Trumpet);
-
-        // dettato's synth effects. Not what msl::instrumentGroupFor answers: the reference gives
-        // 96 to its drums, and these are not drums.
-        case 96:
-            return msl::programFor(Group::SynthPad);
-
-        default:
-            break;
+    // dettato's synth effects. The reference gives 96 to its drums, and these are not drums.
+    if (inProgram == 96) {
+        return msl::programFor(msl::InstrumentGroup::SynthPad);
     }
 
-    // The program of each of MuScriptor's named groups, ascending. Asked of the library the
-    // soundfont is made from rather than listed here. Drums has no program of its own.
-    static const std::vector<int> group_programs = [] {
-        std::vector<int> programs;
-
-        for (const Group group: msl::allInstrumentGroups()) {
-            if (group != Group::Drums) {
-                programs.push_back(msl::programFor(group));
-            }
+    for (const std::vector<int>& group: PROGRAM_GROUPS) {
+        if (std::find(group.begin(), group.end(), inProgram) != group.end()) {
+            return group.front();
         }
+    }
 
-        std::sort(programs.begin(), programs.end());
-        return programs;
-    }();
-
-    // A group's program is the first of its General MIDI family, or of its part of one.
-    const auto next = std::upper_bound(group_programs.begin(), group_programs.end(), inProgram);
-    return next == group_programs.begin() ? group_programs.front() : *std::prev(next);
+    // Every program below 96 is in a group.
+    jassertfalse;
+    return inProgram;
 }
 
 std::optional<std::size_t> DettatoEngine::findDevice(const std::vector<msl::Device>& inDevices,

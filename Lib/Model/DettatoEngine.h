@@ -122,7 +122,8 @@ public:
      * @return The program the plugin plays it with: the one MuScriptor emits for the instrument
      *         group it belongs to, which is the one the soundfont has a preset for and the one
      *         that names and colours an instrument. From 97 up every program is a group of its
-     *         own, and is returned as it is.
+     *         own, and is returned as it is. 96, which the reference gives to its drums, is
+     *         dettato's synth effects and is played as a synth pad.
      */
     static int playableProgram(int inProgram);
 

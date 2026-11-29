@@ -21,7 +21,9 @@ endforeach ()
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
         JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0)
+        JUCE_USE_CURL=0
+        # The reference's instrument groups, which DettatoEngine's program folding is checked against.
+        MUSCRIPTOR_TABLES_JSON="${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/muscriptor.cpp/testdata/vectors/tables.json")
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         juce::juce_audio_utils
