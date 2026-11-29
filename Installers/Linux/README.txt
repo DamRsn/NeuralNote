@@ -14,7 +14,10 @@ install.sh checks that the libraries NeuralNote needs are installed. The GPU is 
 
 Everything in NeuralNote runs locally on your computer. No audio data is sent to any server, and NeuralNote does not collect any data from you.
 
-For more information about NeuralNote, to report issues, request features, contribute, or download the source code, visit:
+For more information about NeuralNote, visit:
+- https://neuralnote.co
+
+To check out the source code, report issues, request features, contribute, visit:
 - https://github.com/DamRsn/NeuralNote
 
 For more information about MuScriptor, visit:
