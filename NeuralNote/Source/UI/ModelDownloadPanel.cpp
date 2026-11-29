@@ -51,18 +51,18 @@ constexpr int POLL_HZ = 10;
 const juce::String VERIFYING_CAPTION = "VERIFYING";
 constexpr float CAPTION_TRACKING = 0.06f;
 
-/** Relative to the other rows: dettato, the default, and three sizes of MuScriptor. */
+/** Relative to the other sizes: they are the same model at three scales. dettato is another model. */
 juce::String hintFor(ModelSize inModelSize)
 {
     switch (inModelSize) {
-        case ModelSize::Dettato:
-            return "Recommended";
         case ModelSize::Small:
-            return "Fast";
+            return "Fastest";
         case ModelSize::Medium:
-            return "Balanced";
+            return "Recommended";
         case ModelSize::Large:
             return "Largest, slowest";
+        case ModelSize::Dettato:
+            return "New";
     }
 
     return {};

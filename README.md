@@ -67,15 +67,15 @@ NeuralNote is a simple AudioFX plugin (VST®3/AU/Standalone app) that you apply 
 
 NeuralNote transcribes with one of two models:
 
-- **Dettato**, the default, from [KobiMusic](https://kobi.music) ([code](https://github.com/kobimusic/dettato),
+- **MuScriptor** comes in three sizes, `small`, `medium` and `large`, which trade speed for quality.
+- **Dettato**, from [KobiMusic](https://kobi.music) ([code](https://github.com/kobimusic/dettato),
   [checkpoints](https://huggingface.co/kobimusic/dettato-gguf)). Its four networks, 28M parameters in all, are a single
   74 MB download. It finds the instruments in the mix by itself, and it doesn't stream: its notes appear when the
   transcription finishes, and a stopped transcription starts over.
-- **MuScriptor** comes in three sizes, `small`, `medium` and `large`, which trade speed for quality.
 
-NeuralNote downloads them as GGUF files from Hugging Face: Dettato from
-[`kobimusic/dettato-gguf`](https://huggingface.co/kobimusic/dettato-gguf), MuScriptor from
-[`DamRsn/muscriptor-gguf`](https://huggingface.co/DamRsn/muscriptor-gguf). When no model is installed, all of them are
+NeuralNote downloads them as GGUF files from Hugging Face: MuScriptor from
+[`DamRsn/muscriptor-gguf`](https://huggingface.co/DamRsn/muscriptor-gguf), Dettato from
+[`kobimusic/dettato-gguf`](https://huggingface.co/kobimusic/dettato-gguf). When no model is installed, all of them are
 available to download. The Model button in the top bar lets you switch between installed models, download others, and
 open the folder where they are stored.
 
@@ -85,11 +85,11 @@ open the folder where they are stored.
 | Windows | `%APPDATA%\NeuralNote\models` |
 | Linux   | `~/.config/NeuralNote/models` |
 
-The downloads are about 74 MB for Dettato, and 210 MB for `small`, 620 MB for `medium` and 2.7 GB for `large`.
+The downloads are about 210 MB for `small`, 620 MB for `medium` and 2.7 GB for `large`, and 74 MB for Dettato.
 
-You can also put a model file in that folder by hand. Use `dettato-f16.gguf` from
-[`kobimusic/dettato-gguf`](https://huggingface.co/kobimusic/dettato-gguf), or a file from `v1/` of
-[`DamRsn/muscriptor-gguf`](https://huggingface.co/DamRsn/muscriptor-gguf), unchanged and with its original name (e.g.
+You can also put a model file in that folder by hand. Use a file from `v1/` of
+[`DamRsn/muscriptor-gguf`](https://huggingface.co/DamRsn/muscriptor-gguf), or `dettato-f16.gguf` from
+[`kobimusic/dettato-gguf`](https://huggingface.co/kobimusic/dettato-gguf), unchanged and with its original name (e.g.
 `muscriptor-medium-f16.gguf`). NeuralNote only picks up files whose name and size match the ones it downloads.
 
 You can remove a model by deleting it from this folder, and re-download it at any time.

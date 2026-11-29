@@ -52,14 +52,14 @@ inline const ModelManifestEntry& getModelManifestEntry(ModelSize inModelSize)
                                                  ""};
 
     switch (inModelSize) {
-        case ModelSize::Dettato:
-            return DETTATO;
         case ModelSize::Small:
             return SMALL;
         case ModelSize::Medium:
             return MEDIUM;
         case ModelSize::Large:
             return LARGE;
+        case ModelSize::Dettato:
+            return DETTATO;
     }
 
     return MEDIUM;

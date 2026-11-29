@@ -59,15 +59,10 @@ void paintMasterPanel(juce::Graphics& g, juce::Rectangle<int> inBounds)
                         HEADER_TRACKING);
 }
 
-/**
- * dettato names the instruments it hears, and takes no selection. With no model installed yet, this
- * goes by the one the settings prefer, which is dettato unless another was picked.
- */
+/** dettato names the instruments it hears, and takes no selection. */
 bool modelTakesSelection()
 {
-    const ModelSize preferred = NnGlobalSettings::getModelSize();
-
-    return NNFileUtils::getInstalledModelSize(preferred).value_or(preferred) != ModelSize::Dettato;
+    return NNFileUtils::getInstalledModelSize(NnGlobalSettings::getModelSize()) != ModelSize::Dettato;
 }
 
 } // namespace

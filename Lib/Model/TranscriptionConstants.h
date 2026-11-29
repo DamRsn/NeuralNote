@@ -22,28 +22,28 @@ static constexpr int MIN_MIDI_NOTE = 0;
 static constexpr int MAX_MIDI_NOTE = 127;
 
 /**
- * The checkpoints that can be loaded, in the order the model panel lists them: dettato's one, which
- * is another model behind the same picker rather than a size of anything, then MuScriptor's three sizes.
+ * The checkpoints that can be loaded, in the order the model panel lists them: MuScriptor's three
+ * sizes, and dettato's one, which is another model behind the same picker rather than a size of anything.
  */
-enum class ModelSize { Dettato, Small, Medium, Large };
+enum class ModelSize { Small, Medium, Large, Dettato };
 
-static constexpr ModelSize DEFAULT_MODEL_SIZE = ModelSize::Dettato;
+static constexpr ModelSize DEFAULT_MODEL_SIZE = ModelSize::Medium;
 
 static constexpr std::array<ModelSize, 4> ALL_MODEL_SIZES = {
-    ModelSize::Dettato, ModelSize::Small, ModelSize::Medium, ModelSize::Large};
+    ModelSize::Small, ModelSize::Medium, ModelSize::Large, ModelSize::Dettato};
 
 /** The name the converter gives this size, and what global.settings stores. */
 inline const char* modelSizeToString(ModelSize inModelSize)
 {
     switch (inModelSize) {
-        case ModelSize::Dettato:
-            return "dettato";
         case ModelSize::Small:
             return "small";
         case ModelSize::Medium:
             return "medium";
         case ModelSize::Large:
             return "large";
+        case ModelSize::Dettato:
+            return "dettato";
     }
 
     return "medium";
@@ -53,14 +53,14 @@ inline const char* modelSizeToString(ModelSize inModelSize)
 inline const char* modelSizeToDisplayName(ModelSize inModelSize)
 {
     switch (inModelSize) {
-        case ModelSize::Dettato:
-            return "Dettato";
         case ModelSize::Small:
             return "Small";
         case ModelSize::Medium:
             return "Medium";
         case ModelSize::Large:
             return "Large";
+        case ModelSize::Dettato:
+            return "Dettato";
     }
 
     return "Medium";

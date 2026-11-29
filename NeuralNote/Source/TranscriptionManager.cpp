@@ -659,9 +659,7 @@ void TranscriptionManager::restoreFromStateTree(const ValueTree& inFullState)
     }
 
     mRawNotes = std::move(*notes);
-    // A model this version does not know, from a newer one, is labelled Medium, as it was before
-    // dettato became the default.
-    mTranscriptionModelSize = model_size.value_or(ModelSize::Medium);
+    mTranscriptionModelSize = model_size.value_or(DEFAULT_MODEL_SIZE);
 
     if (finished) {
         mFinalizedThrough = duration;
