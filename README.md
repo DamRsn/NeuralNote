@@ -37,8 +37,8 @@ Download the latest release for your platform from the [website](https://neuraln
   so Windows may warn you before running it for the first time.
 - **Linux (x64):** `NeuralNote_Linux_x64.tar.gz` contains the Standalone app and VST3. Extract it and run
   `./install.sh` in the extracted folder, which installs both for your user (`~/.local/bin`, `~/.vst3` and a menu
-  entry). `sudo ./install.sh --system` installs them for every user in `/usr/local` instead, and `--uninstall` removes
-  them. It needs glibc 2.35 or later (Ubuntu 22.04 or later, for example) and these libraries: `libcurl.so.4` (the
+  entry). `--app` or `--vst3` installs only one of them, `sudo ./install.sh --system` installs them for every user in
+  `/usr/local` instead, and `--uninstall` removes them. It needs glibc 2.35 or later (Ubuntu 22.04 or later, for example) and these libraries: `libcurl.so.4` (the
   OpenSSL build), `libasound.so.2`, `libfontconfig.so.1` and `libfreetype.so.6`. `install.sh` checks for them.
 
 The transcription model is not included. Download it from within NeuralNote the first time you open it (see

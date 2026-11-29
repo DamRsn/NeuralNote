@@ -1,26 +1,40 @@
 #!/usr/bin/env bash
 # Installs NeuralNote's Standalone app and VST3 from this folder.
-#
-#   ./install.sh                 for the current user, in ~/.local and ~/.vst3
-#   sudo ./install.sh --system   for every user, in /usr/local
-#   ./install.sh --uninstall     removes it again (add --system for a system-wide install)
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 [--system] [--uninstall]"
+    cat << EOF
+Usage: $0 [--app] [--vst3] [--system] [--uninstall]
+
+Installs the NeuralNote app and VST3 for the current user, in ~/.local and ~/.vst3.
+
+  --app        only the app
+  --vst3       only the VST3
+  --system     for every user, in /usr/local (run with sudo)
+  --uninstall  removes them again, with the same options
+EOF
 }
 
+app_selected=false
+vst3_selected=false
 system=false
 uninstall=false
 
 for argument in "$@"; do
     case "$argument" in
+        --app) app_selected=true ;;
+        --vst3) vst3_selected=true ;;
         --system) system=true ;;
         --uninstall) uninstall=true ;;
         -h | --help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
 done
+
+if ! $app_selected && ! $vst3_selected; then
+    app_selected=true
+    vst3_selected=true
+fi
 
 if $system; then
     if [[ $EUID -ne 0 ]]; then
@@ -54,21 +68,37 @@ refresh_desktop() {
 }
 
 if $uninstall; then
-    rm -rf "$vst3"
-    rm -f "$app" "$desktop_file" "$icon"
-    refresh_desktop
-    echo "NeuralNote removed."
-    if $system; then
-        echo "Downloaded models and settings are kept in each user's ~/.config/NeuralNote; delete it to remove them too."
-    else
-        echo "Downloaded models and settings are kept in ${XDG_CONFIG_HOME:-$HOME/.config}/NeuralNote; delete that folder to remove them too."
+    if $app_selected; then
+        rm -f "$app" "$desktop_file" "$icon"
+        refresh_desktop
+        echo "Removed the NeuralNote app."
     fi
+
+    if $vst3_selected; then
+        rm -rf "$vst3"
+        echo "Removed the NeuralNote VST3."
+    fi
+
+    echo "Downloaded models and settings stay in each user's ~/.config/NeuralNote; delete it to remove them too."
     exit 0
 fi
 
 source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for file in NeuralNote NeuralNote.vst3 neuralnote.svg; do
+files=()
+binaries=()
+
+if $app_selected; then
+    files+=(NeuralNote neuralnote.svg)
+    binaries+=("$source_dir/NeuralNote")
+fi
+
+if $vst3_selected; then
+    files+=(NeuralNote.vst3)
+    binaries+=("$source_dir/NeuralNote.vst3/Contents/x86_64-linux/NeuralNote.so")
+fi
+
+for file in "${files[@]}"; do
     if [[ ! -e "$source_dir/$file" ]]; then
         echo "$file is missing from $source_dir. Run install.sh from the extracted NeuralNote folder." >&2
         exit 1
@@ -88,8 +118,7 @@ package_hint() {
 }
 
 # ldd also reports a C library older than the one NeuralNote needs.
-missing="$(ldd "$source_dir/NeuralNote" "$source_dir/NeuralNote.vst3/Contents/x86_64-linux/NeuralNote.so" 2>&1 \
-    | grep "not found" | sed -E 's/^[[:space:]]+//' | sort -u || true)"
+missing="$(ldd "${binaries[@]}" 2>&1 | grep "not found" | sed -E 's/^[[:space:]]+//' | sort -u || true)"
 
 if [[ -n "$missing" ]]; then
     echo "NeuralNote cannot run on this system yet:" >&2
@@ -108,14 +137,12 @@ if [[ -n "$missing" ]]; then
     exit 1
 fi
 
-mkdir -p "$bin_dir" "$vst3_dir" "$(dirname "$desktop_file")" "$(dirname "$icon")"
+if $app_selected; then
+    mkdir -p "$bin_dir" "$(dirname "$desktop_file")" "$(dirname "$icon")"
+    install -m 0755 "$source_dir/NeuralNote" "$app"
+    install -m 0644 "$source_dir/neuralnote.svg" "$icon"
 
-install -m 0755 "$source_dir/NeuralNote" "$app"
-rm -rf "$vst3"
-cp -R "$source_dir/NeuralNote.vst3" "$vst3"
-install -m 0644 "$source_dir/neuralnote.svg" "$icon"
-
-cat > "$desktop_file" << EOF
+    cat > "$desktop_file" << EOF
 [Desktop Entry]
 Type=Application
 Name=NeuralNote
@@ -126,20 +153,24 @@ Categories=AudioVideo;Audio;Music;
 Terminal=false
 EOF
 
-refresh_desktop
+    refresh_desktop
+    echo "Installed the NeuralNote app to $app"
+fi
 
-echo "Installed the NeuralNote app to $app"
-echo "Installed the NeuralNote VST3 to $vst3"
+if $vst3_selected; then
+    mkdir -p "$vst3_dir"
+    rm -rf "$vst3"
+    cp -R "$source_dir/NeuralNote.vst3" "$vst3"
+    echo "Installed the NeuralNote VST3 to $vst3"
+fi
 
 # The GPU is optional: without the Vulkan loader, NeuralNote transcribes on the CPU.
 # Captured first: piped into grep -q, ldconfig would die of SIGPIPE and fail the pipeline.
 libraries="$(/sbin/ldconfig -p 2> /dev/null || ldconfig -p 2> /dev/null || true)"
 
-if ! grep -q "libvulkan\.so\.1 " <<< "$libraries"; then
+# The 64-bit loader only: a 32-bit one, which Steam installs, cannot be used.
+if ! grep -qF "libvulkan.so.1 (libc6,x86-64" <<< "$libraries"; then
     echo
     echo "Vulkan was not found, so NeuralNote will transcribe on the CPU, which is much slower than on a GPU."
-    hint="$(package_hint "libvulkan1 mesa-vulkan-drivers" "vulkan-loader mesa-vulkan-drivers" "vulkan-icd-loader")"
-    if [[ -n "$hint" ]]; then
-        echo "To use your GPU, install the Vulkan loader and your GPU's Vulkan driver, e.g. with: $hint"
-    fi
+    echo "To use your GPU, install the Vulkan loader (libvulkan.so.1) and your GPU's Vulkan driver."
 fi

@@ -102,7 +102,7 @@ def main() -> None:
 
     shutil.copy2(ROOT / "Installers" / "Linux" / "install.sh", package_dir / "install.sh")
     shutil.copy2(ROOT / "NeuralNote" / "Assets" / "Logo" / "neuralnote.svg", package_dir / "neuralnote.svg")
-    shutil.copy2(ROOT / "Installers" / "readme.txt", package_dir / "README.txt")
+    shutil.copy2(ROOT / "Installers" / "Linux" / "README.txt", package_dir / "README.txt")
     shutil.copy2(ROOT / "Installers" / "license.txt", package_dir / "LICENSE.txt")
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

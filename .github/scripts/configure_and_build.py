@@ -76,7 +76,6 @@ def windows_options(ccache: str) -> tuple[list[str], list[str]]:
 def linux_options(ccache: str) -> tuple[list[str], list[str]]:
     env = os.environ
     options = [
-        # LTO objects are LLVM bitcode, which only lld and llvm-ar read.
         "-DCMAKE_LINKER_TYPE=LLD",
         f"-DCMAKE_AR={env['CMAKE_AR']}",
         f"-DCMAKE_RANLIB={env['CMAKE_RANLIB']}",

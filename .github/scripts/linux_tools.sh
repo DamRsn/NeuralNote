@@ -4,9 +4,9 @@
 #
 # - JUCE's build dependencies, Python, Ninja and ccache from Ubuntu.
 # - Clang, lld and the LLVM binary tools from apt.llvm.org. The CPU variants need llvm-objcopy,
-#   llvm-nm, llvm-objdump and llvm-ar, and LTO objects are LLVM bitcode, which only lld and
-#   llvm-ar read. The C++ library is GCC 12's libstdc++, the oldest with <expected>.
-# - CMake in /opt/cmake: Ubuntu 22.04's is older than the 3.24 the build needs.
+#   llvm-nm, llvm-objdump and llvm-ar. The C++ library is GCC 12's libstdc++, the oldest with
+#   <expected>.
+# - CMake in /opt/cmake: Ubuntu 22.04's is too old.
 # - The Vulkan SDK in /opt/vulkansdk/<version>, unless it is already there (restored from the
 #   cache). Ubuntu 22.04's Vulkan headers are older than ggml-vulkan's.
 #
@@ -29,8 +29,7 @@ download() {
 
 apt-get update
 apt-get install -y --no-install-recommends \
-    ca-certificates curl gnupg xz-utils git file python3 ninja-build ccache pkg-config \
-    g++-12 libstdc++-12-dev \
+    ca-certificates curl gnupg xz-utils git python3 ninja-build ccache pkg-config libstdc++-12-dev \
     libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev \
     libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
 
