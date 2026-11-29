@@ -4,7 +4,8 @@
 macOS builds one architecture, given by --arch. For x86_64, MUSCRIPTOR_LLVM_OBJCOPY
 in the environment, when set, names the llvm-objcopy the CPU variants use. Windows
 builds with clang-cl and lld-link, taken from CC, CXX, RC, CMAKE_LINKER and
-CMAKE_AR in the environment (see windows_tools.py).
+CMAKE_AR in the environment (see windows_tools.py). Linux builds with Clang and
+lld, taken from CC, CXX, CMAKE_AR and CMAKE_RANLIB (see linux_tools.sh).
 
 The output is in build/NeuralNote_artefacts/Release.
 """
@@ -72,6 +73,22 @@ def windows_options(ccache: str) -> tuple[list[str], list[str]]:
     return options, ["NeuralNote_Standalone", "NeuralNote_VST3", "muscriptor_check_cpu_baseline"]
 
 
+def linux_options(ccache: str) -> tuple[list[str], list[str]]:
+    env = os.environ
+    options = [
+        "-DCMAKE_LINKER_TYPE=LLD",
+        f"-DCMAKE_AR={env['CMAKE_AR']}",
+        f"-DCMAKE_RANLIB={env['CMAKE_RANLIB']}",
+        *launchers(ccache, ["C", "CXX"]),
+        # ggml-cpu per instruction-set level, picked at run time.
+        "-DMUSCRIPTOR_CPU_VARIANTS=ON",
+        # Fails the configure if the SDK is missing, rather than building without the backend.
+        "-DMUSCRIPTOR_VULKAN=ON",
+    ]
+
+    return options, ["NeuralNote_Standalone", "NeuralNote_VST3", "muscriptor_check_cpu_baseline"]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--arch", choices=["arm64", "x86_64"], help="macOS architecture to build")
@@ -89,6 +106,8 @@ def main() -> None:
         options, targets = macos_options(args.arch, ccache)
     elif sys.platform == "win32":
         options, targets = windows_options(ccache)
+    elif sys.platform == "linux":
+        options, targets = linux_options(ccache)
     else:
         raise SystemExit(f"Unsupported platform: {sys.platform}")
 

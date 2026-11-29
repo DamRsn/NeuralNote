@@ -32,6 +32,7 @@ xcschememanagement.plist
 *.cpb
 Makefile
 /Installers/Windows/Output/
+/Installers/Linux/Output/
 
 # Fetched by Tools/fetch_soundfont.py, not committed
 /NeuralNote/Assets/SoundFont/

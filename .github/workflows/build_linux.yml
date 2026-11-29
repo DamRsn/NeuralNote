@@ -1,0 +1,96 @@
+name: Build Linux
+
+# Builds the x64 Standalone and VST3 in an Ubuntu 22.04 container, so they run on glibc 2.35 and
+# later, and uploads the tarball with its debug info to the draft release.
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        type: string
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 180
+    env:
+      LLVM_VERSION: 20
+      CMAKE_VERSION: 3.31.10
+      CMAKE_SHA256: 3cb3dd247b6a1de2d0f4b20c6fd4326c9024e894cebc9dc8699758887e566ca7
+      VULKAN_SDK_VERSION: 1.4.363.0
+      VULKAN_SDK_SHA256: 197962f5cbf80baf2775a03336a01cee7c8745686c65aaa70d3f751ade4d7e43
+      CCACHE_MAXSIZE: 2G
+    steps:
+      # Without git in the container, checkout downloads a tarball without the submodules.
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+
+      # github.workspace is the runner's path, not the container's.
+      - name: Set ccache paths
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Restore Vulkan SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/vulkansdk/${{ env.VULKAN_SDK_VERSION }}
+          key: vulkan-sdk-linux-${{ env.VULKAN_SDK_VERSION }}
+
+      - name: Set up toolchain
+        run: bash .github/scripts/linux_tools.sh
+
+      - name: Restore soundfont
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: NeuralNote/Assets/SoundFont
+          key: soundfont-${{ hashFiles('Tools/fetch_soundfont.py', 'Tools/make_soundfont.py') }}
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-x64-
+
+      - name: Build
+        run: python3 .github/scripts/configure_and_build.py
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package
+        run: python3 .github/scripts/package_linux.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64
+          path: Installers/Linux/Output/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # gh is on the runner image, not in the container.
+  upload:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x64
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: gh release upload "$RELEASE_TAG" NeuralNote_Linux_x64.tar.gz NeuralNote_Symbols_ForDebugging_Linux_x64.tar.gz --clobber

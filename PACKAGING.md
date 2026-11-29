@@ -34,3 +34,10 @@ On Windows, NeuralNote is not code signed for now. To create the installer, the 
       directories.
 
 The installer will be located in `Installers/Windows/Output`.
+
+# Package NeuralNote for Linux
+
+Linux packages are built by the release workflow, `.github/workflows/build_linux.yml`, in an Ubuntu 22.04 container so
+that they run on glibc 2.35 and later. `.github/scripts/package_linux.py` checks the binaries and writes two archives to
+`Installers/Linux/Output`: `NeuralNote_Linux_x64.tar.gz`, with the Standalone app, the VST3, `Installers/Linux/install.sh`
+and `Installers/Linux/README.txt`, and `NeuralNote_Symbols_ForDebugging_Linux_x64.tar.gz`, with their debug info.
