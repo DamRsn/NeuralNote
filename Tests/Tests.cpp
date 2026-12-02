@@ -10,6 +10,7 @@
 
 #include "NoteEvent.h"
 #include "NoteScheduler.h"
+#include "VelocityEstimator.h"
 #include "PianoRollRange.h"
 #include "SynthEvent.h"
 #include "WaveformBars.h"
@@ -813,6 +814,69 @@ void testVisibleBarsCoverTheClipAndStopAtTheAudio()
           "a zero zoom gives nothing rather than dividing by it");
 }
 
+// The velocity estimator stands in for the velocity the model does not emit. What matters is
+// that louder attacks read louder, that nothing it returns can round to MIDI velocity 0, and
+// that audio it cannot judge keeps the fixed amplitude every note used to get.
+
+std::vector<float> makeTone(double inSeconds, double inAmplitude, double inSampleRate)
+{
+    std::vector<float> samples(static_cast<size_t>(inSeconds * inSampleRate));
+
+    for (size_t i = 0; i < samples.size(); ++i) {
+        samples[i] = static_cast<float>(inAmplitude * std::sin(2.0 * juce::MathConstants<double>::pi * 220.0
+                                                               * static_cast<double>(i) / inSampleRate));
+    }
+
+    return samples;
+}
+
+void testVelocityOrdersQuietBelowLoud()
+{
+    constexpr double rate = 16000.0;
+    const auto quiet = makeTone(0.5, 0.05, rate);
+    const auto loud = makeTone(0.5, 0.8, rate);
+
+    std::vector<float> samples = quiet;
+    samples.insert(samples.end(), loud.begin(), loud.end());
+
+    const double reference = VelocityEstimator::referenceLevel(samples, rate);
+    const double quiet_amplitude = VelocityEstimator::estimateAmplitude(samples, 0.0, 0.5, reference, rate);
+    const double loud_amplitude = VelocityEstimator::estimateAmplitude(samples, 0.5, 1.0, reference, rate);
+
+    check(loud_amplitude > quiet_amplitude, "a louder attack estimates a louder note");
+    check(std::round(loud_amplitude * 127.0) > std::round(quiet_amplitude * 127.0),
+          "and the two export as different MIDI velocities");
+    check(quiet_amplitude >= VelocityEstimator::MIN_AMPLITUDE && loud_amplitude <= 1.0,
+          "both stay inside the velocity range");
+}
+
+void testVelocityFallsBackOnSilence()
+{
+    constexpr double rate = 16000.0;
+    const std::vector<float> silence(static_cast<size_t>(rate), 0.0f);
+
+    check(VelocityEstimator::referenceLevel(silence, rate) == 0.0, "silence has no reference level");
+    check(VelocityEstimator::estimateAmplitude(silence, 0.0, 0.5, 0.0, rate) == FIXED_NOTE_AMPLITUDE,
+          "a note over silence keeps the fixed amplitude");
+    check(VelocityEstimator::estimateAmplitude({}, 0.0, 0.5, 1.0, rate) == FIXED_NOTE_AMPLITUDE,
+          "and so does a note with no audio at all");
+}
+
+void testVelocityHandlesShortAndOutOfRangeNotes()
+{
+    constexpr double rate = 16000.0;
+    const auto samples = makeTone(1.0, 0.5, rate);
+    const double reference = VelocityEstimator::referenceLevel(samples, rate);
+
+    // A 10 ms drum hit: shorter than the attack window, measured over its own length.
+    const double drum = VelocityEstimator::estimateAmplitude(samples, 0.1, 0.11, reference, rate);
+    check(std::isfinite(drum) && drum >= VelocityEstimator::MIN_AMPLITUDE && drum <= 1.0,
+          "a 10 ms note gets a usable amplitude");
+
+    check(VelocityEstimator::estimateAmplitude(samples, 5.0, 5.5, reference, rate) == FIXED_NOTE_AMPLITUDE,
+          "a note past the end of the audio keeps the fixed amplitude");
+}
+
 } // namespace
 
 int main()
@@ -851,6 +915,10 @@ int main()
     testBarsTileTheAudioWithoutGaps();
     testBarStartsDoNotDependOnScroll();
     testVisibleBarsCoverTheClipAndStopAtTheAudio();
+
+    testVelocityOrdersQuietBelowLoud();
+    testVelocityFallsBackOnSilence();
+    testVelocityHandlesShortAndOutOfRangeNotes();
 
     if (gFailures > 0) {
         std::printf("%d check(s) failed\n", gFailures);
