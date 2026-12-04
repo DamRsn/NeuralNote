@@ -13,11 +13,12 @@
 
 namespace
 {
-// The layout of the saved TRANSCRIPTION tree and its notes.
-constexpr int TRANSCRIPTION_FORMAT_VERSION = 1;
+// The layout of the saved TRANSCRIPTION tree and its notes. Version 2 adds the note amplitude
+// as a fifth field; version 1 notes (four fields) still load, with the fixed amplitude.
+constexpr int TRANSCRIPTION_FORMAT_VERSION = 2;
 
 // The layout of the saved PARTIAL_TRANSCRIPTION tree.
-constexpr int PARTIAL_TRANSCRIPTION_FORMAT_VERSION = 1;
+constexpr int PARTIAL_TRANSCRIPTION_FORMAT_VERSION = 2;
 
 // Note times are saved to the microsecond. JUCE trims the trailing zeros, so a time on the model's
 // 10 ms grid is written as e.g. "0.33".
@@ -43,7 +44,7 @@ std::optional<std::vector<NoteEvent>> parseNotes(const String& inJson, double in
     for (const var& entry: *entries) {
         const Array<var>* fields = entry.getArray();
 
-        if (fields == nullptr || fields->size() != 4) {
+        if (fields == nullptr || (fields->size() != 4 && fields->size() != 5)) {
             return std::nullopt;
         }
 
@@ -52,16 +53,22 @@ std::optional<std::vector<NoteEvent>> parseNotes(const String& inJson, double in
         note.endTime = fields->getReference(1);
         note.pitch = fields->getReference(2);
         note.program = fields->getReference(3);
-        note.amplitude = FIXED_NOTE_AMPLITUDE;
+        // Four fields is a version 1 note, saved before amplitudes were persisted.
+        note.amplitude = fields->size() == 5 ? static_cast<double>(fields->getReference(4)) : FIXED_NOTE_AMPLITUDE;
 
         const bool valid_times =
             std::isfinite(note.startTime) && std::isfinite(note.endTime) && note.endTime >= note.startTime;
         const bool valid_pitch = note.pitch >= MIN_MIDI_NOTE && note.pitch <= MAX_MIDI_NOTE;
         const bool valid_program = note.program >= 0 && note.program < NUM_INSTRUMENT_IDS;
+        const bool valid_amplitude = std::isfinite(note.amplitude);
 
-        if (!valid_times || !valid_pitch || !valid_program) {
+        if (!valid_times || !valid_pitch || !valid_program || !valid_amplitude) {
             return std::nullopt;
         }
+
+        // A restored amplitude is a velocity: keep it inside the range one can mean, and never
+        // at 0, which MIDI reads as a note-off.
+        note.amplitude = std::clamp(note.amplitude, 1.0 / 127.0, 1.0);
 
         if (note.startTime >= 0.0 && note.startTime <= inDuration) {
             notes.push_back(note);
@@ -77,7 +84,7 @@ String notesToJson(const std::vector<NoteEvent>& inNotes)
     entries.ensureStorageAllocated(static_cast<int>(inNotes.size()));
 
     for (const NoteEvent& note: inNotes) {
-        entries.add(Array<var> {note.startTime, note.endTime, note.pitch, note.program});
+        entries.add(Array<var> {note.startTime, note.endTime, note.pitch, note.program, note.amplitude});
     }
 
     const auto format =
@@ -551,7 +558,10 @@ void TranscriptionManager::restoreFromStateTree(const ValueTree& inFullState)
     const bool finished = tree.hasType(NnId::TranscriptionId);
     const std::string resume_point = tree.getProperty(NnId::ResumePointId).toString().toStdString();
 
-    if (!tree.isValid() || static_cast<int>(tree.getProperty(NnId::TranscriptionFormatVersionId)) != format_version
+    // Version 1 trees load too: their notes carry no amplitude and take the fixed one.
+    const int stored_version = static_cast<int>(tree.getProperty(NnId::TranscriptionFormatVersionId));
+
+    if (!tree.isValid() || (stored_version != 1 && stored_version != format_version)
         || (!finished && resume_point.empty())) {
         return;
     }

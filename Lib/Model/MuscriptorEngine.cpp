@@ -12,19 +12,22 @@
 #include "NNFileUtils.h"
 #include "NnLogger.h"
 #include "TranscriptionConstants.h"
+#include "VelocityEstimator.h"
 
 static_assert(juce::exactlyEqual(TRANSCRIPTION_SAMPLE_RATE, static_cast<double>(msl::Transcriber::SAMPLE_RATE)),
               "TRANSCRIPTION_SAMPLE_RATE must match the sample rate the model expects");
 
 namespace
 {
-NoteEvent toNoteEvent(const msl::Note& inNote)
+NoteEvent toNoteEvent(const msl::Note& inNote, std::span<const float> inSamples, double inReferenceLevel)
 {
     NoteEvent event;
     event.startTime = inNote.onset;
     event.endTime = inNote.offset;
     event.pitch = inNote.pitch;
-    event.amplitude = FIXED_NOTE_AMPLITUDE;
+    // The model emits no velocity; the audio level at the attack stands in for one. Streamed
+    // and final notes go through here with the same samples and reference, so both agree.
+    event.amplitude = VelocityEstimator::estimateAmplitude(inSamples, inNote.onset, inNote.offset, inReferenceLevel);
     event.program = inNote.program;
     return event;
 }
@@ -176,15 +179,19 @@ MuscriptorEngine::Outcome MuscriptorEngine::transcribeToMIDI(ModelSize inModelSi
 
     const std::span<const float> samples(inAudio, static_cast<size_t>(inNumSamples));
 
+    // One reference for the whole run, so a note's amplitude does not depend on which chunk
+    // reported it or whether the run was resumed.
+    const double reference_level = VelocityEstimator::referenceLevel(samples);
+
     // Runs on this thread, once per 5 s chunk, with notes that are final and never re-reported.
     // Staged rather than applied: post-processing and the UI belong to the message thread, which
     // drains this on its own timer.
-    const msl::NoteCallback callback = [this](const msl::TranscriptionUpdate& inUpdate) {
+    const msl::NoteCallback callback = [this, samples, reference_level](const msl::TranscriptionUpdate& inUpdate) {
         {
             const std::lock_guard<std::mutex> lock(mStagingMutex);
 
             for (const msl::Note& note: inUpdate.new_notes) {
-                mStaging.push_back(toNoteEvent(note));
+                mStaging.push_back(toNoteEvent(note, samples, reference_level));
             }
 
             mFinalizedThrough = inUpdate.finalized_through;
@@ -249,7 +256,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::transcribeToMIDI(ModelSize inModelSi
     mFinalNotes.reserve(result->size());
 
     for (const auto& note: *result) {
-        mFinalNotes.push_back(toNoteEvent(note));
+        mFinalNotes.push_back(toNoteEvent(note, samples, reference_level));
     }
 
     mProgress = Progress {Phase::Transcribing, 1.f};
