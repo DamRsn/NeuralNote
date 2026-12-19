@@ -11,6 +11,7 @@
 #include "Keyboard.h"
 #include "ModelDownloadPanel.h"
 #include "NnFlatButton.h"
+#include "NnGroupViewport.h"
 #include "NnToolbar.h"
 #include "PluginProcessor.h"
 #include "StatusBar.h"
@@ -47,6 +48,9 @@ public:
     void setModelPanelOpen(bool inOpen);
 
     bool isModelPanelVisible() const;
+
+    /** Called after the panel's own Close button or Escape has closed it. */
+    std::function<void()> onModelPanelClosed;
 
     Viewport& getAudioMidiViewport();
 
@@ -88,7 +92,7 @@ private:
     NnToolbar mToolbar;
     TimelineGutter mGutter;
     Keyboard mKeyboard;
-    Viewport mAudioMidiViewport;
+    NnGroupViewport mAudioMidiViewport;
     CombinedAudioMidiRegion mCombinedAudioMidiRegion;
     StatusBar mStatusBar;
 

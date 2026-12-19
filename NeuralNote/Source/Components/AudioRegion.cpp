@@ -6,6 +6,7 @@
 
 #include "CombinedAudioMidiRegion.h"
 #include "NeuralNoteTooltips.h"
+#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnGlobalSettings.h"
 #include "NnIcons.h"
@@ -41,6 +42,7 @@ AudioRegion::AudioRegion(NeuralNoteAudioProcessor* processor, double inBaseNumPi
     mLoadButton.setColour(NnFlatButton::iconColourId, nn::colours::ctaText);
     mLoadButton.setColour(NnFlatButton::textColourId, nn::colours::ctaText);
     mLoadButton.setTooltip(NeuralNoteTooltips::load_audio);
+    mLoadButton.setTitle("Load audio file");
     mLoadButton.onClick = [this] { _openFileChooser(); };
     addChildComponent(mLoadButton);
 
@@ -217,6 +219,7 @@ void AudioRegion::_openFileChooser()
 
                                   if (parent && parent->loadAudioFile(fc.getResult().getFullPathName())) {
                                       NnGlobalSettings::setAudioLoadDirectory(fc.getResult().getParentDirectory());
+                                      nn::a11y::announceLater(*this, "Loaded " + fc.getResult().getFileName());
                                   }
                               });
 }

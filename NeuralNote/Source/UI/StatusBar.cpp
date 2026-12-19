@@ -4,6 +4,7 @@
 
 #include "StatusBar.h"
 
+#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnIcons.h"
 #include "NnLook.h"
@@ -48,6 +49,9 @@ StatusBar::StatusBar(NeuralNoteAudioProcessor& inProcessor)
     // The bar itself is a label; its two controls are not.
     setInterceptsMouseClicks(false, true);
 
+    // A Tab stop of its own, so a screen reader can read the figures painted on the left.
+    setWantsKeyboardFocus(true);
+
     addChildComponent(mProgress);
 
     mZoomSlider.setRange(0.0, 1.0);
@@ -55,7 +59,10 @@ StatusBar::StatusBar(NeuralNoteAudioProcessor& inProcessor)
     mZoomSlider.setColour(NnFlatSlider::fillColourId, nn::colours::zoomFill);
     mZoomSlider.setColour(NnFlatSlider::thumbColourId, nn::colours::zoomThumb);
     mZoomSlider.setTooltip("Piano roll vertical zoom");
-    mZoomSlider.setWantsKeyboardFocus(false);
+    mZoomSlider.setTitle("Vertical zoom");
+    mZoomSlider.textFromValueFunction = [](double inValue) {
+        return juce::String(juce::roundToInt(inValue * 100.0)) + "%";
+    };
     mZoomSlider.onValueChange = [this] {
         if (onVerticalZoomChange != nullptr) {
             onVerticalZoomChange(static_cast<float>(mZoomSlider.getValue()));
@@ -74,6 +81,13 @@ StatusBar::~StatusBar()
 void StatusBar::setVerticalZoom(float inNorm)
 {
     mZoomSlider.setValue(inNorm, juce::dontSendNotification);
+}
+
+void StatusBar::focusProgress()
+{
+    if (mProgress.isShowing()) {
+        mProgress.grabKeyboardFocus();
+    }
 }
 
 void StatusBar::updateEnablements()
@@ -109,6 +123,30 @@ void StatusBar::paint(juce::Graphics& g)
         nn::icons::verticalZoomStroked(mZoomIconBounds.toFloat()),
         juce::PathStrokeType(nn::icons::STROKE_WIDTH, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
+    drawSegments(g, _getSegments(), getLocalBounds().reduced(PADDING_SIDE, 0));
+}
+
+std::unique_ptr<juce::AccessibilityHandler> StatusBar::createAccessibilityHandler()
+{
+    return nn::a11y::makeReadoutHandler(*this, [this] {
+        // The file name and the instruments are drawn elsewhere in the window; a screen reader user
+        // gets them here in one stop instead of walking the whole mixer.
+        juce::StringArray parts;
+        parts.add(mProcessor.getSourceAudioManager()->getDroppedFilename());
+
+        for (const auto& entry: mProcessor.getInstrumentMixer()->getEntries()) {
+            parts.add(entry.name);
+        }
+
+        parts.addArray(_getSegments());
+        parts.removeEmptyStrings();
+
+        return "Status: " + parts.joinIntoString(", ");
+    });
+}
+
+juce::StringArray StatusBar::_getSegments() const
+{
     const InstrumentMixer* mixer = mProcessor.getInstrumentMixer();
     const auto num_instruments = static_cast<int>(mixer->getEntries().size());
 
@@ -134,7 +172,7 @@ void StatusBar::paint(juce::Graphics& g)
         segments.add(juce::String(duration, 2) + " s");
     }
 
-    drawSegments(g, segments, getLocalBounds().reduced(PADDING_SIDE, 0));
+    return segments;
 }
 
 void StatusBar::changeListenerCallback(juce::ChangeBroadcaster* inSource)

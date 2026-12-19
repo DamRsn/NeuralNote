@@ -25,6 +25,7 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
 
     mAudioMidiViewport.setViewedComponent(&mCombinedAudioMidiRegion, false);
     mAudioMidiViewport.setScrollBarsShown(false, true, false, false);
+    mAudioMidiViewport.setTitle("Timeline");
 
     // Recoloured through the scrollbar's own colour ids rather than a LookAndFeel; the default is
     // a saturated blue that reads as an accent this palette does not have.
@@ -49,11 +50,24 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
     mTranscribeButton.setColour(NnFlatButton::iconColourId, nn::colours::ctaText);
     mTranscribeButton.setColour(NnFlatButton::textColourId, nn::colours::ctaText);
     mTranscribeButton.setTooltip(NeuralNoteTooltips::transcribe);
-    mTranscribeButton.onClick = [this] { mProcessor->getTranscriptionManager()->startTranscription(); };
+    mTranscribeButton.onClick = [this] {
+        mProcessor->getTranscriptionManager()->startTranscription();
+
+        // The button is about to hide. Left to itself the focus would land on Clear, where a second
+        // Return would discard the run.
+        mStatusBar.updateEnablements();
+        mStatusBar.focusProgress();
+    };
     addChildComponent(mTranscribeButton);
 
     mModelDownloadPanel.onInstalledModelsChanged = [this] { _layOutTranscribeButton(); };
-    mModelDownloadPanel.onCloseRequested = [this] { setModelPanelOpen(false); };
+    mModelDownloadPanel.onCloseRequested = [this] {
+        setModelPanelOpen(false);
+
+        if (onModelPanelClosed != nullptr) {
+            onModelPanelClosed();
+        }
+    };
     addChildComponent(mModelDownloadPanel);
 
     mStatusBar.onVerticalZoomChange = [this](float inNorm) {
@@ -201,11 +215,13 @@ void VisualizationPanel::_layOutTranscribeButton()
     const auto instrument_count =
         state == AudioLoaded ? static_cast<int>(InstrumentSelection::get(mProcessor->getValueTree()).size()) : 0;
 
-    mTranscribeButton.setLabel(instrument_count == 0 ? juce::String("Transcribe")
-                               : instrument_count == 1
-                                   ? juce::String("Transcribe 1 instrument")
-                                   : "Transcribe " + juce::String(instrument_count) + " instruments",
-                               nn::fonts::buttonLabel());
+    const juce::String transcribe_label = instrument_count == 0 ? juce::String("Transcribe")
+                                          : instrument_count == 1
+                                              ? juce::String("Transcribe 1 instrument")
+                                              : "Transcribe " + juce::String(instrument_count) + " instruments";
+
+    mTranscribeButton.setLabel(transcribe_label, nn::fonts::buttonLabel());
+    mTranscribeButton.setTitle(transcribe_label);
 
     mTranscribeButton.setBounds(roll.withSizeKeepingCentre(mTranscribeButton.getIdealWidth(), nn::metrics::ctaHeight));
 }

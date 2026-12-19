@@ -4,6 +4,7 @@
 
 #include "TimeDisplay.h"
 
+#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnLook.h"
 #include "PluginProcessor.h"
@@ -18,6 +19,14 @@ TimeDisplay::TimeDisplay(NeuralNoteAudioProcessor* inProcessor)
     , mVBlankAttachment(this, [this]() { _onVBlankCallback(); })
 {
     setInterceptsMouseClicks(false, false);
+
+    // A Tab stop of its own, so a screen reader can read the playhead position.
+    setWantsKeyboardFocus(true);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> TimeDisplay::createAccessibilityHandler()
+{
+    return nn::a11y::makeReadoutHandler(*this, [this] { return "Position " + mPosition + " of " + mTotal; });
 }
 
 int TimeDisplay::getIdealWidth()
@@ -52,8 +61,8 @@ void TimeDisplay::_onVBlankCallback()
 {
     const double duration = mProcessor->getSourceAudioManager()->getAudioSampleDuration();
 
-    const juce::String position = _format(mProcessor->getPlayer()->getPlayheadPositionSeconds());
-    const juce::String total = duration > 0.0 ? _format(duration) : juce::String("--:--.--");
+    const juce::String position = formatTime(mProcessor->getPlayer()->getPlayheadPositionSeconds());
+    const juce::String total = duration > 0.0 ? formatTime(duration) : juce::String("--:--.--");
 
     if (position != mPosition || total != mTotal) {
         mPosition = position;
@@ -62,7 +71,7 @@ void TimeDisplay::_onVBlankCallback()
     }
 }
 
-juce::String TimeDisplay::_format(double inSeconds)
+juce::String TimeDisplay::formatTime(double inSeconds)
 {
     const int hundredths = juce::jmax(0, juce::roundToInt(inSeconds * 100.0));
 

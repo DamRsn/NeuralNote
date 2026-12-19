@@ -13,6 +13,7 @@
 
 #include "InstrumentStrip.h"
 #include "NnFlatButton.h"
+#include "NnGroupViewport.h"
 #include "NnLevelMeter.h"
 
 class NeuralNoteAudioProcessor;
@@ -52,6 +53,9 @@ public:
     /** Lights the "+" while its menu is on screen. */
     void setMenuOpen(bool inIsOpen);
 
+    /** Gives the keyboard focus back to the "+". @return false when the "+" is not on screen. */
+    bool focusAddButton();
+
 private:
     /** The scrollable list itself. Sized to its strips so the viewport can scroll it. */
     class StripList : public juce::Component
@@ -82,7 +86,7 @@ private:
 
     NeuralNoteAudioProcessor& mProcessor;
 
-    juce::Viewport mViewport;
+    NnGroupViewport mViewport;
     StripList mStripList;
 
     NnFlatButton mAddButton {"+"};
