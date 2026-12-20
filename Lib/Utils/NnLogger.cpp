@@ -8,6 +8,7 @@
 #include <set>
 #include <utility>
 
+#include "dettato/log.hpp"
 #include "muscriptor/device.hpp"
 #include "muscriptor/log.hpp"
 
@@ -83,6 +84,23 @@ NnLogger::Level fromMslLevel(msl::LogLevel inLevel)
     return NnLogger::Level::Info;
 }
 
+NnLogger::Level fromDttLevel(dtt::LogLevel inLevel)
+{
+    switch (inLevel) {
+        case dtt::LogLevel::Error:
+            return NnLogger::Level::Error;
+        case dtt::LogLevel::Warn:
+            return NnLogger::Level::Warning;
+        case dtt::LogLevel::Debug:
+            return NnLogger::Level::Debug;
+        case dtt::LogLevel::Off:
+        case dtt::LogLevel::Info:
+            break;
+    }
+
+    return NnLogger::Level::Info;
+}
+
 /**
  * ggml-metal's kernels assume a SIMD-group width of 32, and it reports each pipeline's actual width
  * only in a debug line. Writes each width once at Info, so any log shows what the GPU runs.
@@ -125,6 +143,18 @@ void onMslLog(msl::LogLevel inLevel, std::string_view inText)
     }
 }
 
+/** dettato's lines start with `dettato: `; the others are ggml's, which reach whichever library used ggml last. */
+void onDttLog(dtt::LogLevel inLevel, std::string_view inText)
+{
+    const juce::String text =
+        juce::String::fromUTF8(inText.data(), static_cast<int>(inText.size())).trimCharactersAtEnd("\r\n");
+
+    if (text.isNotEmpty()) {
+        NnLogger::write(fromDttLevel(inLevel), text.startsWith("dettato: ") ? text : "dtt: " + text);
+        noteMetalSimdWidth(text);
+    }
+}
+
 } // namespace
 
 NnLogger::NnLogger()
@@ -149,11 +179,16 @@ NnLogger::NnLogger()
     // Registered once, at the most verbose level: write() applies the current level, and msl's
     // callback must not be replaced while a model may be loading.
     msl::setLogCallback(onMslLog, msl::LogLevel::Debug);
+
+    // ggml has one log hook per process, held by the library that took it last: with the same sink behind both,
+    // ggml's lines reach the log whichever of the two that is.
+    dtt::setLogCallback(onDttLog, dtt::LogLevel::Debug);
 }
 
 NnLogger::~NnLogger()
 {
     msl::setLogCallback({});
+    dtt::setLogCallback({});
 
     if (juce::Logger::getCurrentLogger() == this) {
         juce::Logger::setCurrentLogger(nullptr);
