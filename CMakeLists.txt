@@ -95,6 +95,11 @@ endif ()
 set(GGS_METAL_CLASS NeuralNoteGGMLMetalClass CACHE STRING "Name for ggml's Objective-C class")
 add_subdirectory(ThirdParty/ggml-static ggml-static)
 
+# Transcription gives wrong notes on the GPUs of Intel Macs.
+if (APPLE AND NEURALNOTE_OSX_ARCH STREQUAL "x86_64" AND GGS_METAL)
+  message(FATAL_ERROR "NeuralNote is CPU only on Intel Macs: configure with -DGGS_METAL=OFF.")
+endif ()
+
 # muscriptor.cpp pins CMake >=3.24 and forces itself to build as a
 # static library (required inside a plugin bundle). BUILD_TESTING=OFF avoids
 # pulling its Catch2/nlohmann_json test dependencies into this build.

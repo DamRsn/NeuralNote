@@ -17,18 +17,25 @@ for dir in "$PLUG_DIR"/{Standalone/NeuralNote.app,AU/NeuralNote.component,VST3/N
 		>&2 echo "Could not find $dir"
 		exit 1
 	fi
-
-	# Without it, Metal fails to initialise and Auto runs on the CPU.
-	if ! test -f "$dir/Contents/Resources/default.metallib"; then
-		>&2 echo "Missing $dir/Contents/Resources/default.metallib: build with GGS_METAL_PRECOMPILED=ON"
-		exit 1
-	fi
 done
 
 ARCH=$(lipo -archs "$PLUG_DIR"/Standalone/NeuralNote.app/Contents/MacOS/NeuralNote)
 for dir in "$PLUG_DIR"/{AU/NeuralNote.component,VST3/NeuralNote.vst3}; do
 	if [[ "$(lipo -archs "$dir/Contents/MacOS/NeuralNote")" != "$ARCH" ]]; then
 		>&2 echo "$dir is not built for $ARCH like the Standalone"
+		exit 1
+	fi
+done
+
+# Apple Silicon needs default.metallib: without it, Metal fails to initialise and Auto runs on the CPU.
+# Intel builds are CPU only, and must not have it.
+for dir in "$PLUG_DIR"/{Standalone/NeuralNote.app,AU/NeuralNote.component,VST3/NeuralNote.vst3}; do
+	metallib="$dir/Contents/Resources/default.metallib"
+	if [[ "$ARCH" == arm64 && ! -f "$metallib" ]]; then
+		>&2 echo "Missing $metallib: build with GGS_METAL=ON and GGS_METAL_PRECOMPILED=ON"
+		exit 1
+	elif [[ "$ARCH" == x86_64 && -f "$metallib" ]]; then
+		>&2 echo "$metallib is in an Intel build: build with GGS_METAL=OFF in a clean build directory"
 		exit 1
 	fi
 done
