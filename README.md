@@ -99,7 +99,8 @@ You can also put a model file in that folder by hand. Use a file from `v1/` of
 You can remove a model by deleting it from this folder, and re-download it at any time.
 
 **Hardware.** Transcription speed depends mostly on the model size and on your hardware. The GPU is used when available,
-through Metal on macOS and Vulkan on Windows and Linux. A GPU is strongly recommended for the `medium` and `large` models.
+through Metal on Apple Silicon Macs and Vulkan on Windows and Linux. On Intel Macs, NeuralNote runs on the CPU only,
+because transcription on their GPUs gives wrong notes. A GPU is strongly recommended for the `medium` and `large` models.
 On Linux, the GPU needs Vulkan: the Vulkan loader (`libvulkan.so.1`) and a Vulkan driver for your GPU. If
 **Settings > Compute device** lists only the CPU, check that both are installed.
 **Settings > Compute device** picks the device: Auto (the default, which names the device it chose), a specific GPU, or
@@ -135,7 +136,7 @@ Requirements:
 - Internet access on the first configure. `ggml-static` fetches [ggml](https://github.com/ggml-org/ggml), and the
   soundfont's two sources (~55 MB) are downloaded.
 
-**macOS** needs Xcode's Metal toolchain, which compiles the GPU shaders at build time:
+**macOS** on Apple Silicon needs Xcode's Metal toolchain, which compiles the GPU shaders at build time:
 `xcodebuild -downloadComponent MetalToolchain`. Configuring with `-DGGS_METAL_PRECOMPILED=OFF` builds without it
 instead, and the shaders then compile when NeuralNote's window first opens in each app or DAW, and again after a macOS
 update, which takes about 20 seconds.
@@ -181,8 +182,8 @@ cmake --build build --config Release
 The Standalone app and the plugins are written to `build/NeuralNote_artefacts/Release/`.
 
 On macOS, a build contains only one architecture, the host's by default. To build for Intel Macs on Apple Silicon,
-configure with `-DCMAKE_OSX_ARCHITECTURES=x86_64`. Such a build runs under Rosetta, and its plugins are not copied to
-`~/Library/Audio/Plug-Ins`.
+configure with `-DCMAKE_OSX_ARCHITECTURES=x86_64`. Such a build runs under Rosetta and on the CPU only, and its
+plugins are not copied to `~/Library/Audio/Plug-Ins`.
 
 On Windows, the Standalone app supports ASIO devices. Distributing a build with ASIO requires signing Steinberg's
 [ASIO license agreement](https://www.steinberg.net/developers/prorietary-sdk/). To build without it, configure with

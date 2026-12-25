@@ -34,14 +34,12 @@ def macos_options(arch: str, ccache: str) -> tuple[list[str], list[str]]:
     options = [
         f"-DCMAKE_OSX_ARCHITECTURES={arch}",
         *launchers(ccache, ["C", "CXX", "OBJC", "OBJCXX"]),
-        "-DGGS_METAL=ON",
-        "-DGGS_METAL_PRECOMPILED=ON",
     ]
     targets = ["NeuralNote_Standalone", "NeuralNote_VST3", "NeuralNote_AU"]
 
     if arch == "x86_64":
-        # ggml-cpu per instruction-set level, picked at run time.
-        options.append("-DGGS_CPU_VARIANTS=ON")
+        # CPU only, with ggml-cpu per instruction-set level, picked at run time.
+        options += ["-DGGS_METAL=OFF", "-DGGS_CPU_VARIANTS=ON"]
 
         if objcopy := os.environ.get("GGS_LLVM_OBJCOPY"):
             options.append(f"-DGGS_LLVM_OBJCOPY={objcopy}")
@@ -50,7 +48,7 @@ def macos_options(arch: str, ccache: str) -> tuple[list[str], list[str]]:
         targets.append("ggs_check_cpu_baseline")
     else:
         # The fixed ARM baseline, never the runner's own CPU.
-        options.append("-DGGS_NATIVE=OFF")
+        options += ["-DGGS_METAL=ON", "-DGGS_METAL_PRECOMPILED=ON", "-DGGS_NATIVE=OFF"]
 
     return options, targets
 

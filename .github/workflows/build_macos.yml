@@ -47,9 +47,10 @@ jobs:
             objcopy="$(brew --prefix llvm@20)/bin/llvm-objcopy"
             test -x "$objcopy" || { echo "::error::No $objcopy on this runner image"; exit 1; }
             echo "GGS_LLVM_OBJCOPY=$objcopy" >> "$GITHUB_ENV"
+          else
+            xcrun -sdk macosx metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
           fi
           brew install --cask packages
-          xcrun -sdk macosx metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
           sw_vers
           xcodebuild -version
 
