@@ -49,6 +49,9 @@ public:
 
     bool isModelPanelVisible() const;
 
+    /** Called when the model transcriptions use changes, see ModelDownloadPanel::onModelInUseChanged. */
+    std::function<void()> onModelInUseChanged;
+
     /** Called after the panel's own Close button or Escape has closed it. */
     std::function<void()> onModelPanelClosed;
 

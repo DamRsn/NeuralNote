@@ -59,7 +59,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::_loadModel(ModelSize inModelSize, co
 
     // Waits if the editor's listing is still running; it cannot be cancelled, like the GPU
     // initialisation inside load().
-    const std::vector<msl::Device>& devices = ComputeDevices::get();
+    const std::vector<ggs::Device>& devices = ComputeDevices::get();
 
     const std::optional<std::size_t> device_index = ComputeDevices::resolve(devices, inDevice);
 
@@ -103,7 +103,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::_loadModel(ModelSize inModelSize, co
         // The list lasts as long as the plugin binary is loaded, which in a DAW can outlast closing
         // NeuralNote.
         else if (loaded.error() == msl::Error::DeviceUnavailable && device_index.has_value()) {
-            const std::optional<msl::DeviceSupport> device_support =
+            const std::optional<ggs::DeviceSupport> device_support =
                 support.has_value() ? (*support)[*device_index] : std::nullopt;
 
             if (device_support.has_value() && device_support->created() && !device_support->supported()) {
@@ -140,7 +140,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::_loadModel(ModelSize inModelSize, co
     NnLogger::write(NnLogger::Level::Info,
                     "MuscriptorEngine: model loaded on " + String(mTranscriber->device().name) + " ("
                         + String(mTranscriber->device().backend) + "), CPU backend "
-                        + String(std::string(msl::cpuVariant())) + ", in " + String(load_ms) + " ms");
+                        + String(std::string(ggs::cpuVariant())) + ", in " + String(load_ms) + " ms");
 
     return Outcome::Success;
 }

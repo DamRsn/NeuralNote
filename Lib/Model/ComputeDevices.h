@@ -10,13 +10,13 @@
 #include <string>
 #include <vector>
 
-#include "muscriptor/device.hpp"
+#include "ggml_static/device.hpp"
 
 #include "NnGlobalSettings.h"
 #include "TranscriptionConstants.h"
 
 /**
- * The devices muscriptor.cpp can run on, listed once per process on a background thread: the first
+ * The devices the model libraries can run on, listed once per process on a background thread: the first
  * listing initialises the GPU backends, which can take seconds. The list never changes afterwards,
  * as the library enumerates GPUs once per process.
  */
@@ -27,13 +27,13 @@ namespace ComputeDevices
 void prepare();
 
 /** @return The devices, or null while they are still being listed. Never blocks. Thread-safe. */
-const std::vector<msl::Device>* tryGet();
+const std::vector<ggs::Device>* tryGet();
 
 /** @return The devices, waiting for the listing if needed. Not for the message thread. */
-const std::vector<msl::Device>& get();
+const std::vector<ggs::Device>& get();
 
 /** What a check found for each device, in the order of the device list. A device it did not reach has no entry. */
-using Support = std::vector<std::optional<msl::DeviceSupport>>;
+using Support = std::vector<std::optional<ggs::DeviceSupport>>;
 
 /**
  * @return What the recorded checks of inModelSize's installed file have found, the newest first
@@ -53,27 +53,27 @@ std::optional<Support> checkSupport(ModelSize inModelSize, const ComputeDeviceCh
 
 /**
  * Waits for the listing if it is still running. Call before the plugin binary can unload: it uses
- * statics of muscriptor.cpp and ggml that static destruction would otherwise free while it runs.
+ * statics of ggml-static and ggml that static destruction would otherwise free while it runs.
  */
 void waitForBackgroundWork();
 
 /**
- * @return The index of the device Auto runs on as far as inSupport knows, as msl::autoDevice: the
+ * @return The index of the device Auto runs on as far as inSupport knows, as ggs::autoDevice: the
  *         first GPU in Auto order when nothing is known.
  */
-std::size_t autoIndex(const std::vector<msl::Device>& inDevices, const std::optional<Support>& inSupport);
+std::size_t autoIndex(const std::vector<ggs::Device>& inDevices, const std::optional<Support>& inSupport);
 
 /**
  * @return The index inChoice names in inDevices, or nullopt for Auto, which is also what a device
  *         that is no longer there resolves to.
  */
-std::optional<std::size_t> resolve(const std::vector<msl::Device>& inDevices, const ComputeDeviceChoice& inChoice);
+std::optional<std::size_t> resolve(const std::vector<ggs::Device>& inDevices, const ComputeDeviceChoice& inChoice);
 
 /** @return The choice that names inDevices[inIndex]. */
-ComputeDeviceChoice choiceFor(const std::vector<msl::Device>& inDevices, std::size_t inIndex);
+ComputeDeviceChoice choiceFor(const std::vector<ggs::Device>& inDevices, std::size_t inIndex);
 
 /** @return The name to show for inDevices[inIndex], numbered when identical devices share it. */
-std::string label(const std::vector<msl::Device>& inDevices, std::size_t inIndex);
+std::string label(const std::vector<ggs::Device>& inDevices, std::size_t inIndex);
 
 } // namespace ComputeDevices
 

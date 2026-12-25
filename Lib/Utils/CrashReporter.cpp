@@ -17,7 +17,7 @@
 #include <windows.h>
 #include <dbghelp.h>
 
-#include "muscriptor/device.hpp"
+#include "ggml_static/device.hpp"
 
 #include "NNFileUtils.h"
 #include "NnGlobalSettings.h"
@@ -165,7 +165,7 @@ void CrashReporter::_install()
     gDirectory = directory.getFullPathName().toWideCharPointer();
     gDirectory += L'\\';
 
-    const std::string_view cpu_variant = msl::cpuVariant();
+    const std::string_view cpu_variant = ggs::cpuVariant();
     gComment = "NeuralNote " + std::string(ProjectInfo::versionString) + ", CPU backend "
                + (cpu_variant.empty() ? std::string("none") : std::string(cpu_variant));
 

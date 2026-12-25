@@ -89,18 +89,28 @@ if (NOT EXISTS "${NEURALNOTE_SOUNDFONT}")
           "Run Tools/fetch_soundfont.py, or configure with -DNEURALNOTE_FETCH_SOUNDFONT=ON.")
 endif ()
 
-# muscriptor.cpp pins CMake >=3.24 and forces itself + ggml to build as
-# static libraries (required inside a plugin bundle). BUILD_TESTING=OFF avoids
+# ggml, and the choice of the compute device, for every model library. Before them, so that they use
+# this one instead of fetching their own: a binary can only hold one ggml. The Metal class has a name
+# of its own, as other plugins in the same host may hold a ggml too.
+set(GGS_METAL_CLASS NeuralNoteGGMLMetalClass CACHE STRING "Name for ggml's Objective-C class")
+add_subdirectory(ThirdParty/ggml-static ggml-static)
+
+# muscriptor.cpp pins CMake >=3.24 and forces itself to build as a
+# static library (required inside a plugin bundle). BUILD_TESTING=OFF avoids
 # pulling its Catch2/nlohmann_json test dependencies into this build.
 set(BUILD_TESTING OFF)
 add_subdirectory(ThirdParty/muscriptor.cpp/cpp muscriptor)
 
-# muscriptor.cpp (and the ggml it fetches) can't follow a single-config
-# generator's global CMAKE_BUILD_TYPE selectively, so force it to optimized
-# code regardless of whether the plugin itself is built Debug or Release.
+# dettato.cpp, the second transcription model. Its tools and tests are off when it is not the
+# top-level project.
+add_subdirectory(ThirdParty/dettato.cpp/cpp dettato)
+
+# muscriptor.cpp and dettato.cpp (and the ggml they share) can't follow a
+# single-config generator's global CMAKE_BUILD_TYPE selectively, so force them to
+# optimized code regardless of whether the plugin itself is built Debug or Release.
 # NEURALNOTE_MUSCRIPTOR_DEBUG opts back into following the plugin's build type.
 if (NOT NEURALNOTE_MUSCRIPTOR_DEBUG)
-  foreach (muscriptor_target muscriptor_ggml muscriptor_ggml_cpu ggml ggml-base ggml-cpu ggml-metal pffft)
+  foreach (muscriptor_target muscriptor_ggml dettato_ggml ggml_static ggs_ggml_cpu ggml ggml-base ggml-cpu ggml-metal pffft)
     if (TARGET ${muscriptor_target})
       if (MSVC)
         target_compile_options(${muscriptor_target} PRIVATE /O2 /DNDEBUG)
@@ -203,6 +213,7 @@ target_link_libraries(${BaseTargetName}
         juce::juce_cryptography
         juce::juce_dsp
         muscriptor_ggml
+        dettato_ggml
         tinysoundfont
         minimp3
         bin_data
@@ -214,7 +225,7 @@ target_link_libraries(${BaseTargetName}
 # Without default.metallib in the bundle, Metal fails to initialise and Auto runs on the CPU.
 foreach (format Standalone VST3 AU)
   if (TARGET ${BaseTargetName}_${format})
-    muscriptor_add_metal_library(${BaseTargetName}_${format})
+    ggs_add_metal_library(${BaseTargetName}_${format})
   endif ()
 endforeach ()
 
