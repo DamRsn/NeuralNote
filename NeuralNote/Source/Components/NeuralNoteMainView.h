@@ -7,7 +7,9 @@
 
 #include <JuceHeader.h>
 
+#include "ActivityAnnouncer.h"
 #include "InstrumentMenu.h"
+#include "NnAccessibility.h"
 #include "NnId.h"
 #include "PluginProcessor.h"
 #include "Sidebar.h"
@@ -16,7 +18,7 @@
 #include "VisualizationPanel.h"
 
 class NeuralNoteMainView
-    : public Component
+    : public nn::a11y::Group<Component>
     , public Timer
     , public ValueTree::Listener
 {
@@ -41,8 +43,8 @@ public:
 
     bool keyPressed(const KeyPress& key) override;
 
-    /** A named group: it takes the focus for the transport shortcuts, and NVDA read it as "unknown". */
-    std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override;
+    /** Also hears the clicks on everything in the view, to settle where they put the keyboard focus. */
+    void mouseDown(const MouseEvent& e) override;
 
 private:
     void updateEnablements();
@@ -60,21 +62,12 @@ private:
     /** Shows or hides the instrument picker, and lights the "+" to match. */
     void _setInstrumentMenuOpen(bool inIsOpen);
 
-    /**
-     * Presses a toggle from its shortcut and speaks the result, which NVDA does not report for a
-     * control without the focus. A disabled button says why instead.
-     */
-    void _pressShortcut(NnFlatButton& inButton, const String& inName, const String& inWhyUnavailable);
-
-    /** Moves the playhead by inSeconds, stopping at either end, and speaks where it landed. */
+    /** Moves the playhead, stopping at either end of the audio. */
     void _seekBy(double inSeconds);
 
     NeuralNoteAudioProcessor& mProcessor;
 
     State mPrevState = EmptyAudioAndMidiRegions;
-
-    // Whether the last timer tick saw a transcription running, so its end can be spoken.
-    bool mWasTranscribing = false;
 
     TopBar mTopBar;
     Sidebar mSidebar;
@@ -94,6 +87,8 @@ private:
     std::vector<std::pair<int, std::function<bool()>>> mSettingsMenuItemsShouldBeEnabled;
 
     std::unique_ptr<UpdateCheck> mUpdateCheck;
+
+    ActivityAnnouncer mActivityAnnouncer;
 };
 
 #endif // PluginMainView_h

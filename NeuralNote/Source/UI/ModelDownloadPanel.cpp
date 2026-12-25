@@ -10,6 +10,7 @@
 #include "NnFonts.h"
 #include "NnGlobalSettings.h"
 #include "NnIcons.h"
+#include "NnListRow.h"
 #include "NnLook.h"
 #include "PluginProcessor.h"
 
@@ -91,44 +92,257 @@ juce::Rectangle<int> contentOf(juce::Rectangle<int> inRowBounds)
 }
 } // namespace
 
-ModelDownloadPanel::Row::Row(ModelSize inModelSize, ModelDownloadPanel& inOwner, int inRow)
-    : modelSize(inModelSize)
-    , item(inOwner, inRow)
-    , downloadButton("DownloadModel")
-    , cancelButton("StopModelDownload")
+/**
+ * One model: picked by pressing it once installed. Until then it offers the download, and shows its
+ * progress.
+ */
+class ModelDownloadPanel::Row : public NnListRow
 {
+public:
+    Row(ModelSize inModelSize, std::function<void()> inOnDownload, std::function<void()> inOnCancel);
+
+    /** Takes on what is known of the model, and speaks a download's milestones. */
+    void update(const ModelDownloader::Status& inStatus, bool inIsInstalled, bool inIsInUse);
+
+    void resized() override;
+
+    void paintButton(juce::Graphics& g, bool inIsHighlighted, bool inIsDown) override;
+
+    const ModelSize modelSize;
+
+private:
+    /** The model's name, state and size, as a screen reader says it. */
+    juce::String _describe() const;
+
+    void _announceDownload(const ModelDownloader::Status& inStatus, bool inIsInstalled);
+
+    NnFlatButton mDownloadButton {"Download"};
+    NnFlatButton mCancelButton {"Stop"};
+    ModelDownloader::Status mStatus;
+    bool mIsInstalled = false;
+};
+
+ModelDownloadPanel::Row::Row(ModelSize inModelSize,
+                             std::function<void()> inOnDownload,
+                             std::function<void()> inOnCancel)
+    : NnListRow(modelSizeToDisplayName(inModelSize), Selection::single)
+    , modelSize(inModelSize)
+{
+    setCornerRadius(ROW_CORNER);
+
+    // The Transcribe button's colours: it is the same call to action, one step earlier.
+    mDownloadButton.setIcon(nn::icons::downloadStroked, NnFlatButton::IconStyle::stroked, ICON_SIZE);
+    mDownloadButton.setPadding(10, 12, 7);
+    mDownloadButton.setCornerRadius(static_cast<float>(nn::metrics::controlCorner));
+    mDownloadButton.setColour(NnFlatButton::backgroundColourId, nn::colours::ctaFill());
+    mDownloadButton.setColour(NnFlatButton::outlineColourId, nn::colours::ctaBorder);
+    mDownloadButton.setColour(NnFlatButton::iconColourId, nn::colours::ctaText);
+    mDownloadButton.setColour(NnFlatButton::textColourId, nn::colours::ctaText);
+    mDownloadButton.onClick = std::move(inOnDownload);
+    addChildComponent(mDownloadButton);
+
+    mCancelButton.setIcon(nn::icons::crossStroked, NnFlatButton::IconStyle::stroked, nn::metrics::cancelGlyphSize);
+    mCancelButton.setCornerRadius(4.0f);
+    mCancelButton.setTooltip(NeuralNoteTooltips::stop_model_download);
+    mCancelButton.setTitle("Stop downloading " + getName());
+    mCancelButton.onClick = std::move(inOnCancel);
+    addChildComponent(mCancelButton);
+}
+
+void ModelDownloadPanel::Row::update(const ModelDownloader::Status& inStatus, bool inIsInstalled, bool inIsInUse)
+{
+    const bool changed = inIsInstalled != mIsInstalled || inIsInUse != getToggleState()
+                         || inStatus.phase != mStatus.phase || percentOf(inStatus) != percentOf(mStatus)
+                         || (inStatus.downloadedBytes > 0) != (mStatus.downloadedBytes > 0)
+                         || inStatus.totalBytes != mStatus.totalBytes || inStatus.errorMessage != mStatus.errorMessage;
+
+    _announceDownload(inStatus, inIsInstalled);
+
+    mStatus = inStatus;
+    mIsInstalled = inIsInstalled;
+
+    if (!changed) {
+        return;
+    }
+
+    setTitle(_describe());
+    setToggleState(inIsInUse, juce::dontSendNotification);
+    setMouseCursor(mIsInstalled ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+
+    const juce::String action = mStatus.phase == ModelDownloader::Phase::Failed ? "Retry"
+                                : mStatus.downloadedBytes > 0                   ? "Resume"
+                                                                                : "Download";
+    mDownloadButton.setLabel(action, nn::fonts::buttonLabel());
+    mDownloadButton.setTitle(action + " " + getName());
+    mDownloadButton.setVisible(!mIsInstalled && !mStatus.isBusy());
+    mCancelButton.setVisible(!mIsInstalled && mStatus.phase == ModelDownloader::Phase::Downloading);
+
+    // A relabelled button is a resized one.
+    resized();
+    repaint();
+}
+
+void ModelDownloadPanel::Row::resized()
+{
+    const auto column = contentOf(getLocalBounds()).removeFromRight(CONTROL_COLUMN_WIDTH);
+
+    const int button_width = mDownloadButton.getIdealWidth();
+    mDownloadButton.setBounds(
+        column.withLeft(column.getRight() - button_width).withSizeKeepingCentre(button_width, BUTTON_HEIGHT));
+
+    mCancelButton.setBounds(column.withLeft(column.getRight() - nn::metrics::cancelHitSize)
+                                .withSizeKeepingCentre(nn::metrics::cancelHitSize, nn::metrics::cancelHitSize));
+}
+
+void ModelDownloadPanel::Row::paintButton(juce::Graphics& g, bool inIsHighlighted, bool inIsDown)
+{
+    juce::ignoreUnused(inIsDown);
+
+    if (getToggleState()) {
+        g.setColour(nn::colours::accentFillActive());
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), getCornerRadius());
+    } else if (mIsInstalled && inIsHighlighted) {
+        g.setColour(nn::colours::popupRowHover);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), getCornerRadius());
+    }
+
+    auto content = contentOf(getLocalBounds());
+
+    nn::drawCheckbox(g,
+                     content.removeFromLeft(nn::metrics::checkboxSize),
+                     getToggleState(),
+                     mIsInstalled ? 1.0f : nn::DISABLED_ALPHA);
+    content.removeFromLeft(CHECKBOX_GAP);
+
+    // What the controls on the right leave for the name and the line under it.
+    auto column = content;
+    column.removeFromLeft(content.getWidth() - CONTROL_COLUMN_WIDTH);
+    auto text = content;
+
+    if (mIsInstalled) {
+        // Nothing on the right: the whole row is the control.
+    } else if (mStatus.phase == ModelDownloader::Phase::Downloading) {
+        text.setRight(column.getX() - CONTROL_GAP);
+
+        column.removeFromRight(nn::metrics::cancelHitSize + CONTROL_GAP);
+
+        g.setColour(nn::colours::progressText);
+        g.setFont(nn::fonts::statusBar());
+        g.drawText(juce::String(percentOf(mStatus)) + "%",
+                   column.removeFromRight(PERCENT_WIDTH),
+                   juce::Justification::centredRight);
+
+        column.removeFromRight(CONTROL_GAP);
+
+        const auto bar = column.withSizeKeepingCentre(column.getWidth(), nn::metrics::progressBarHeight).toFloat();
+
+        g.setColour(nn::colours::progressTrack);
+        g.fillRoundedRectangle(bar, BAR_CORNER);
+
+        const float filled = bar.getWidth() * mStatus.getProgress();
+
+        if (filled > 0.0f) {
+            g.setColour(nn::colours::progressFill);
+            g.fillRoundedRectangle(bar.withWidth(std::max(filled, 2.0f * BAR_CORNER)), BAR_CORNER);
+        }
+    } else if (mStatus.phase == ModelDownloader::Phase::Verifying) {
+        text.setRight(column.getX() - CONTROL_GAP);
+
+        g.setColour(nn::colours::progressText);
+        nn::drawTrackedText(g,
+                            VERIFYING_CAPTION,
+                            nn::fonts::statusBar(),
+                            column.toFloat(),
+                            juce::Justification::centredRight,
+                            CAPTION_TRACKING);
+    } else {
+        // Up to the button rather than the column, so an error message gets what room there is.
+        text.setRight(mDownloadButton.getX() - CONTROL_GAP);
+    }
+
+    g.setColour(getToggleState() ? nn::colours::popupItemTicked
+                : mIsInstalled   ? nn::colours::popupItem
+                                 : nn::colours::textLabel);
+    g.setFont(getToggleState() ? nn::fonts::menuItemTicked() : nn::fonts::instrumentName());
+    g.drawText(modelSizeToDisplayName(modelSize),
+               text.withTrimmedTop(ROW_NAME_TOP).withHeight(ROW_LINE_HEIGHT),
+               juce::Justification::centredLeft,
+               true);
+
+    const bool failed = !mIsInstalled && mStatus.phase == ModelDownloader::Phase::Failed;
+    const bool busy = !mIsInstalled && mStatus.isBusy();
+    const juce::String separator = "  " + nn::separatorDot() + "  ";
+
+    const juce::String meta = failed ? mStatus.errorMessage
+                              : busy ? formatSize(mStatus.downloadedBytes) + " of " + formatSize(mStatus.totalBytes)
+                                     : formatSize(mStatus.totalBytes) + separator + hintFor(modelSize);
+
+    g.setColour(failed ? nn::colours::warn : nn::colours::textFaint);
+    g.setFont(nn::fonts::meta());
+    g.drawText(
+        meta, text.withTrimmedTop(ROW_META_TOP).withHeight(ROW_LINE_HEIGHT), juce::Justification::centredLeft, true);
+}
+
+juce::String ModelDownloadPanel::Row::_describe() const
+{
+    juce::StringArray parts {getName()};
+
+    // Without the percentage, which would be read out each time it changed.
+    if (mIsInstalled) {
+        parts.add(hintFor(modelSize));
+    } else if (mStatus.phase == ModelDownloader::Phase::Downloading) {
+        parts.add("downloading");
+    } else if (mStatus.phase == ModelDownloader::Phase::Verifying) {
+        parts.add("verifying the download");
+    } else if (mStatus.phase == ModelDownloader::Phase::Failed) {
+        parts.add("download failed: " + mStatus.errorMessage);
+    } else {
+        parts.addArray({"not installed", hintFor(modelSize)});
+    }
+
+    parts.add(formatSize(mStatus.totalBytes));
+
+    return parts.joinIntoString(", ");
+}
+
+void ModelDownloadPanel::Row::_announceDownload(const ModelDownloader::Status& inStatus, bool inIsInstalled)
+{
+    const bool was_downloading = mStatus.phase == ModelDownloader::Phase::Downloading;
+    const int quarters = percentOf(inStatus) / 25;
+
+    if (was_downloading && inStatus.phase == ModelDownloader::Phase::Downloading) {
+        if (quarters > percentOf(mStatus) / 25 && quarters < 4) {
+            nn::a11y::announce(*this, getName() + ", " + juce::String(25 * quarters) + "%");
+        }
+    } else if (mStatus.isBusy() && !inStatus.isBusy()) {
+        nn::a11y::announce(*this,
+                           getName()
+                               + (inIsInstalled ? juce::String(" model downloaded")
+                                  : inStatus.phase == ModelDownloader::Phase::Failed
+                                      ? " download failed: " + inStatus.errorMessage
+                                      : juce::String(" download stopped")));
+    }
 }
 
 ModelDownloadPanel::ModelDownloadPanel(NeuralNoteAudioProcessor& inProcessor)
     : mProcessor(inProcessor)
 {
     for (const ModelSize size: ALL_MODEL_SIZES) {
-        auto row = std::make_unique<Row>(size, *this, static_cast<int>(size));
+        auto row = std::make_unique<Row>(
+            size,
+            [this, size] {
+                mProcessor.getModelDownloader().start(size);
+                timerCallback();
+            },
+            [this, size] { mProcessor.getModelDownloader().cancel(size); });
 
-        // Added first, so the row's buttons stay in front of it.
-        addAndMakeVisible(row->item);
-
-        // The Transcribe button's colours: it is the same call to action, one step earlier.
-        row->downloadButton.setIcon(nn::icons::downloadStroked, NnFlatButton::IconStyle::stroked, ICON_SIZE);
-        row->downloadButton.setPadding(10, 12, 7);
-        row->downloadButton.setCornerRadius(static_cast<float>(nn::metrics::controlCorner));
-        row->downloadButton.setColour(NnFlatButton::backgroundColourId, nn::colours::ctaFill());
-        row->downloadButton.setColour(NnFlatButton::outlineColourId, nn::colours::ctaBorder);
-        row->downloadButton.setColour(NnFlatButton::iconColourId, nn::colours::ctaText);
-        row->downloadButton.setColour(NnFlatButton::textColourId, nn::colours::ctaText);
-        row->downloadButton.onClick = [this, size] {
-            mProcessor.getModelDownloader().start(size);
-            timerCallback();
+        row->onClick = [this, size] {
+            if (NNFileUtils::isModelInstalled(size) && mInUse != size) {
+                NnGlobalSettings::setModelSize(size);
+                timerCallback();
+            }
         };
-        addChildComponent(row->downloadButton);
-
-        row->cancelButton.setIcon(
-            nn::icons::crossStroked, NnFlatButton::IconStyle::stroked, nn::metrics::cancelGlyphSize);
-        row->cancelButton.setCornerRadius(4.0f);
-        row->cancelButton.setTooltip(NeuralNoteTooltips::stop_model_download);
-        row->cancelButton.setTitle("Stop downloading " + juce::String(modelSizeToDisplayName(size)));
-        row->cancelButton.onClick = [this, size] { mProcessor.getModelDownloader().cancel(size); };
-        addChildComponent(row->cancelButton);
+        addAndMakeVisible(*row);
 
         mRows[static_cast<size_t>(size)] = std::move(row);
     }
@@ -136,7 +350,6 @@ ModelDownloadPanel::ModelDownloadPanel(NeuralNoteAudioProcessor& inProcessor)
     mCloseButton.setIcon(nn::icons::crossStroked, NnFlatButton::IconStyle::stroked, nn::metrics::cancelGlyphSize);
     mCloseButton.setCornerRadius(4.0f);
     mCloseButton.setTooltip("Close");
-    mCloseButton.setTitle("Close model panel");
     mCloseButton.onClick = [this] {
         if (onCloseRequested != nullptr) {
             onCloseRequested();
@@ -146,7 +359,6 @@ ModelDownloadPanel::ModelDownloadPanel(NeuralNoteAudioProcessor& inProcessor)
 
     mOpenFolderButton.setIcon(nn::icons::folderStroked, NnFlatButton::IconStyle::stroked, ICON_SIZE);
     mOpenFolderButton.setLabel("Open models folder", nn::fonts::buttonLabel());
-    mOpenFolderButton.setTitle("Open models folder");
     mOpenFolderButton.setPadding(10, 12, 7);
     mOpenFolderButton.setCornerRadius(static_cast<float>(nn::metrics::controlCorner));
     mOpenFolderButton.setColour(NnFlatButton::backgroundColourId, nn::colours::popupRowHover);
@@ -157,14 +369,15 @@ ModelDownloadPanel::ModelDownloadPanel(NeuralNoteAudioProcessor& inProcessor)
     addAndMakeVisible(mOpenFolderButton);
 
     setTitle("Transcription model");
-    setDescription("Tick the model to transcribe with, or download another");
 
     mHasInstalledModel = NNFileUtils::isAnyModelInstalled();
-    _updateRows(true);
+    _updateRows();
 
     // Also while hidden: noticing the last checkpoint disappear is what brings the panel back.
     startTimerHz(POLL_HZ);
 }
+
+ModelDownloadPanel::~ModelDownloadPanel() = default;
 
 int ModelDownloadPanel::getIdealWidth()
 {
@@ -192,8 +405,10 @@ void ModelDownloadPanel::timerCallback()
 
     const std::optional<ModelSize> in_use_before = mInUse;
 
-    // The title follows whether anything is installed, so that alone is worth a repaint.
-    if (_updateRows(false) || installed_changed) {
+    _updateRows();
+
+    // The title follows whether anything is installed.
+    if (installed_changed) {
         repaint();
     }
 
@@ -206,74 +421,23 @@ void ModelDownloadPanel::timerCallback()
     }
 }
 
-bool ModelDownloadPanel::_updateRows(bool inForce)
+juce::Component* ModelDownloadPanel::getInitialFocus()
 {
-    bool changed = inForce;
-    const std::optional<ModelSize> in_use = NNFileUtils::getInstalledModelSize(NnGlobalSettings::getModelSize());
-    mInUse = in_use;
+    const auto in_use =
+        std::find_if(mRows.begin(), mRows.end(), [](const auto& inRow) { return inRow->getToggleState(); });
 
-    for (auto& row: mRows) {
-        ModelDownloader::Status status = mProcessor.getModelDownloader().getStatus(row->modelSize);
-        const bool is_installed = NNFileUtils::isModelInstalled(row->modelSize);
-        const bool is_in_use = in_use == row->modelSize;
-        const ModelDownloader::Status& shown = row->status;
+    return in_use != mRows.end() ? in_use->get() : mRows.front().get();
+}
 
-        changed = changed || is_installed != row->isInstalled || is_in_use != row->isInUse
-                  || status.phase != shown.phase || percentOf(status) != percentOf(shown)
-                  || (status.downloadedBytes > 0) != (shown.downloadedBytes > 0)
-                  || status.errorMessage != shown.errorMessage;
+void ModelDownloadPanel::_updateRows()
+{
+    mInUse = NNFileUtils::getInstalledModelSize(NnGlobalSettings::getModelSize());
 
-        _announceDownload(*row, status, is_installed);
-
-        row->status = std::move(status);
-        row->isInstalled = is_installed;
-        row->isInUse = is_in_use;
+    for (const auto& row: mRows) {
+        row->update(mProcessor.getModelDownloader().getStatus(row->modelSize),
+                    NNFileUtils::isModelInstalled(row->modelSize),
+                    mInUse == row->modelSize);
     }
-
-    if (!changed) {
-        return false;
-    }
-
-    for (auto& row: mRows) {
-        const ModelDownloader::Status& status = row->status;
-
-        row->downloadButton.setLabel(status.phase == ModelDownloader::Phase::Failed ? "Retry"
-                                     : status.downloadedBytes > 0                   ? "Resume"
-                                                                                    : "Download",
-                                     nn::fonts::buttonLabel());
-        // The label alone does not say which model the button is for.
-        row->downloadButton.setTitle((status.phase == ModelDownloader::Phase::Failed ? "Retry "
-                                      : status.downloadedBytes > 0                   ? "Resume "
-                                                                                     : "Download ")
-                                     + juce::String(modelSizeToDisplayName(row->modelSize)));
-        const bool show_download = !row->isInstalled && !status.isBusy();
-        const bool show_cancel = !row->isInstalled && status.phase == ModelDownloader::Phase::Downloading;
-
-        // A button that hides while it has the focus would drop it on the panel, so it goes to the
-        // row instead, whose name says what happened.
-        if ((!show_download && row->downloadButton.hasKeyboardFocus(false))
-            || (!show_cancel && row->cancelButton.hasKeyboardFocus(false))) {
-            row->item.grabKeyboardFocus();
-        }
-
-        row->downloadButton.setVisible(show_download);
-
-        const juce::String description = _describeRow(*row);
-
-        if (row->item.getTitle() != description) {
-            row->item.setTitle(description);
-        }
-
-        if (row->item.getToggleState() != row->isInUse) {
-            row->item.setToggleState(row->isInUse, juce::dontSendNotification);
-            nn::a11y::notifyToggleStateChanged(row->item);
-        }
-        row->cancelButton.setVisible(show_cancel);
-    }
-
-    // A relabelled button is a resized one.
-    resized();
-    return true;
 }
 
 void ModelDownloadPanel::resized()
@@ -289,18 +453,8 @@ void ModelDownloadPanel::resized()
     area.removeFromTop(TITLE_HEIGHT + SUBTITLE_HEIGHT + HEADER_GAP);
 
     for (auto& row: mRows) {
-        row->bounds = area.removeFromTop(ROW_HEIGHT).reduced(ROW_INSET_X, 0);
-        row->item.setBounds(row->bounds);
+        row->setBounds(area.removeFromTop(ROW_HEIGHT).reduced(ROW_INSET_X, 0));
         area.removeFromTop(ROW_GAP);
-
-        auto column = contentOf(row->bounds).removeFromRight(CONTROL_COLUMN_WIDTH);
-
-        const int button_width = row->downloadButton.getIdealWidth();
-        row->downloadButton.setBounds(
-            column.withLeft(column.getRight() - button_width).withSizeKeepingCentre(button_width, BUTTON_HEIGHT));
-
-        row->cancelButton.setBounds(column.withLeft(column.getRight() - nn::metrics::cancelHitSize)
-                                        .withSizeKeepingCentre(nn::metrics::cancelHitSize, nn::metrics::cancelHitSize));
     }
 
     area.removeFromTop(FOOTER_GAP - ROW_GAP);
@@ -333,341 +487,4 @@ void ModelDownloadPanel::paint(juce::Graphics& g)
                header.removeFromTop(SUBTITLE_HEIGHT),
                juce::Justification::centredLeft,
                true);
-
-    for (int i = 0; i < static_cast<int>(mRows.size()); i++) {
-        const Row& row = *mRows[static_cast<size_t>(i)];
-        const ModelDownloader::Status& status = row.status;
-
-        if (row.isInUse) {
-            g.setColour(nn::colours::accentFillActive());
-            g.fillRoundedRectangle(row.bounds.toFloat(), ROW_CORNER);
-        } else if (row.isInstalled && i == mHoveredRow) {
-            g.setColour(nn::colours::popupRowHover);
-            g.fillRoundedRectangle(row.bounds.toFloat(), ROW_CORNER);
-        }
-
-        auto content = contentOf(row.bounds);
-
-        nn::drawCheckbox(g,
-                         content.removeFromLeft(nn::metrics::checkboxSize),
-                         row.isInUse,
-                         row.isInstalled ? 1.0f : nn::DISABLED_ALPHA);
-        content.removeFromLeft(CHECKBOX_GAP);
-
-        // What the controls on the right leave for the name and the line under it.
-        auto column = content;
-        column.removeFromLeft(content.getWidth() - CONTROL_COLUMN_WIDTH);
-        auto text = content;
-
-        if (row.isInstalled) {
-            // Nothing on the right: the whole row is the control.
-        } else if (status.phase == ModelDownloader::Phase::Downloading) {
-            text.setRight(column.getX() - CONTROL_GAP);
-
-            column.removeFromRight(nn::metrics::cancelHitSize + CONTROL_GAP);
-
-            g.setColour(nn::colours::progressText);
-            g.setFont(nn::fonts::statusBar());
-            g.drawText(juce::String(percentOf(status)) + "%",
-                       column.removeFromRight(PERCENT_WIDTH),
-                       juce::Justification::centredRight);
-
-            column.removeFromRight(CONTROL_GAP);
-
-            const auto bar = column.withSizeKeepingCentre(column.getWidth(), nn::metrics::progressBarHeight).toFloat();
-
-            g.setColour(nn::colours::progressTrack);
-            g.fillRoundedRectangle(bar, BAR_CORNER);
-
-            const float filled = bar.getWidth() * status.getProgress();
-
-            if (filled > 0.0f) {
-                g.setColour(nn::colours::progressFill);
-                g.fillRoundedRectangle(bar.withWidth(std::max(filled, 2.0f * BAR_CORNER)), BAR_CORNER);
-            }
-        } else if (status.phase == ModelDownloader::Phase::Verifying) {
-            text.setRight(column.getX() - CONTROL_GAP);
-
-            g.setColour(nn::colours::progressText);
-            nn::drawTrackedText(g,
-                                VERIFYING_CAPTION,
-                                nn::fonts::statusBar(),
-                                column.toFloat(),
-                                juce::Justification::centredRight,
-                                CAPTION_TRACKING);
-        } else {
-            // Up to the button rather than the column, so an error message gets what room there is.
-            text.setRight(row.downloadButton.getX() - CONTROL_GAP);
-        }
-
-        g.setColour(row.isInUse       ? nn::colours::popupItemTicked
-                    : row.isInstalled ? nn::colours::popupItem
-                                      : nn::colours::textLabel);
-        g.setFont(row.isInUse ? nn::fonts::menuItemTicked() : nn::fonts::instrumentName());
-        g.drawText(modelSizeToDisplayName(row.modelSize),
-                   text.withTrimmedTop(ROW_NAME_TOP).withHeight(ROW_LINE_HEIGHT),
-                   juce::Justification::centredLeft,
-                   true);
-
-        const bool failed = !row.isInstalled && status.phase == ModelDownloader::Phase::Failed;
-        const bool busy = !row.isInstalled && status.isBusy();
-        const juce::String separator = "  " + nn::separatorDot() + "  ";
-
-        const juce::String meta = failed ? status.errorMessage
-                                  : busy ? formatSize(status.downloadedBytes) + " of " + formatSize(status.totalBytes)
-                                         : formatSize(status.totalBytes) + separator + hintFor(row.modelSize);
-
-        g.setColour(failed ? nn::colours::warn : nn::colours::textFaint);
-        g.setFont(nn::fonts::meta());
-        g.drawText(meta,
-                   text.withTrimmedTop(ROW_META_TOP).withHeight(ROW_LINE_HEIGHT),
-                   juce::Justification::centredLeft,
-                   true);
-    }
-}
-
-int ModelDownloadPanel::_rowAt(juce::Point<int> inPosition) const
-{
-    for (int i = 0; i < static_cast<int>(mRows.size()); i++) {
-        if (mRows[static_cast<size_t>(i)]->bounds.contains(inPosition)) {
-            return i;
-        }
-    }
-
-    return -1;
-}
-
-void ModelDownloadPanel::mouseMove(const juce::MouseEvent& inEvent)
-{
-    const int hovered = _rowAt(inEvent.getPosition());
-    const bool can_pick = hovered >= 0 && mRows[static_cast<size_t>(hovered)]->isInstalled;
-
-    setMouseCursor(can_pick ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-
-    if (hovered != mHoveredRow) {
-        mHoveredRow = hovered;
-        repaint();
-    }
-}
-
-void ModelDownloadPanel::mouseExit(const juce::MouseEvent&)
-{
-    if (mHoveredRow != -1) {
-        mHoveredRow = -1;
-        repaint();
-    }
-}
-
-void ModelDownloadPanel::mouseUp(const juce::MouseEvent& inEvent)
-{
-    const int clicked = _rowAt(inEvent.getPosition());
-
-    if (!inEvent.mouseWasClicked() || clicked < 0) {
-        return;
-    }
-
-    const Row& row = *mRows[static_cast<size_t>(clicked)];
-
-    if (row.isInstalled && !row.isInUse) {
-        NnGlobalSettings::setModelSize(row.modelSize);
-        timerCallback();
-    }
-}
-
-bool ModelDownloadPanel::keyPressed(const juce::KeyPress& inKey)
-{
-    // Escape closes the panel the way its cross does, when it has one: a panel shown because no
-    // model is installed stays.
-    if (inKey == juce::KeyPress::escapeKey && mCloseButton.isVisible()) {
-        if (onCloseRequested != nullptr) {
-            onCloseRequested();
-        }
-
-        return true;
-    }
-
-    return false;
-}
-
-void ModelDownloadPanel::visibilityChanged()
-{
-    if (!isVisible()) {
-        return;
-    }
-
-    // The focus goes to the model in use, or to the first row when none is installed, so a screen
-    // reader starts on the choice the panel is for rather than having to Tab its way in.
-    int target = 0;
-
-    for (int i = 0; i < static_cast<int>(mRows.size()); i++) {
-        if (mRows[static_cast<size_t>(i)]->isInUse) {
-            target = i;
-            break;
-        }
-    }
-
-    _focusRow(target);
-}
-
-std::unique_ptr<juce::AccessibilityHandler> ModelDownloadPanel::createAccessibilityHandler()
-{
-    return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
-}
-
-void ModelDownloadPanel::_pickRow(int inRow)
-{
-    if (!juce::isPositiveAndBelow(inRow, static_cast<int>(mRows.size()))) {
-        return;
-    }
-
-    Row& row = *mRows[static_cast<size_t>(inRow)];
-
-    if (row.isInstalled) {
-        if (!row.isInUse) {
-            NnGlobalSettings::setModelSize(row.modelSize);
-            timerCallback();
-        }
-    } else if (row.downloadButton.isVisible()) {
-        row.downloadButton.triggerClick();
-    }
-}
-
-void ModelDownloadPanel::_focusRow(int inRow)
-{
-    const int row = juce::jlimit(0, static_cast<int>(mRows.size()) - 1, inRow);
-
-    mRows[static_cast<size_t>(row)]->item.grabKeyboardFocus();
-}
-
-juce::String ModelDownloadPanel::_describeRow(const Row& inRow) const
-{
-    const ModelDownloader::Status& status = inRow.status;
-    const juce::String name = modelSizeToDisplayName(inRow.modelSize);
-
-    if (inRow.isInstalled) {
-        return name + ", " + hintFor(inRow.modelSize) + ", " + formatSize(status.totalBytes);
-    }
-
-    // No percentage: the name is re-read whenever it changes, and a running count would be spoken
-    // every second while the row has the focus.
-    switch (status.phase) {
-        case ModelDownloader::Phase::Downloading:
-            return name + ", downloading";
-        case ModelDownloader::Phase::Verifying:
-            return name + ", verifying the download";
-        case ModelDownloader::Phase::Failed:
-            return name + ", download failed: " + status.errorMessage;
-        default:
-            break;
-    }
-
-    return name + ", not installed, " + formatSize(status.totalBytes) + ", " + hintFor(inRow.modelSize);
-}
-
-ModelDownloadPanel::RowItem::RowItem(ModelDownloadPanel& inOwner, int inRow)
-    : mOwner(inOwner)
-    , mRow(inRow)
-{
-    // Its tick follows the model in use, which _updateRows reads back: a press does not flip it on
-    // its own.
-    setToggleable(true);
-    setClickingTogglesState(false);
-    onClick = [this] { mOwner._pickRow(mRow); };
-
-    // The rows under it are clicked through the panel, as before.
-    setInterceptsMouseClicks(false, false);
-    setMouseClickGrabsKeyboardFocus(false);
-    setWantsKeyboardFocus(true);
-}
-
-std::unique_ptr<juce::AccessibilityHandler> ModelDownloadPanel::RowItem::createAccessibilityHandler()
-{
-    return nn::a11y::makeToggleHandler(*this, juce::AccessibilityRole::toggleButton);
-}
-
-void ModelDownloadPanel::RowItem::paintButton(juce::Graphics& g, bool inIsHighlighted, bool inIsDown)
-{
-    // The panel paints the row.
-    juce::ignoreUnused(g, inIsHighlighted, inIsDown);
-}
-
-bool ModelDownloadPanel::RowItem::keyPressed(const juce::KeyPress& inKey)
-{
-    if (inKey == juce::KeyPress::upKey) {
-        mOwner._focusRow(mRow - 1);
-        return true;
-    }
-
-    if (inKey == juce::KeyPress::downKey) {
-        mOwner._focusRow(mRow + 1);
-        return true;
-    }
-
-    if (inKey == juce::KeyPress::homeKey) {
-        mOwner._focusRow(0);
-        return true;
-    }
-
-    if (inKey == juce::KeyPress::endKey) {
-        mOwner._focusRow(static_cast<int>(mOwner.mRows.size()) - 1);
-        return true;
-    }
-
-    // Space picks, as in any check box list, rather than reaching the main view's play / pause.
-    if (inKey == juce::KeyPress::spaceKey || inKey == juce::KeyPress::returnKey) {
-        triggerClick();
-        return true;
-    }
-
-    // Escape goes on up to the panel, which closes.
-    return juce::ToggleButton::keyPressed(inKey);
-}
-
-void ModelDownloadPanel::RowItem::focusGained(FocusChangeType inCause)
-{
-    juce::ignoreUnused(inCause);
-
-    // The hover highlight doubles as the keyboard cursor, so the focused row can be seen too.
-    if (mOwner.mHoveredRow != mRow) {
-        mOwner.mHoveredRow = mRow;
-        mOwner.repaint();
-    }
-}
-
-void ModelDownloadPanel::_announceDownload(Row& inRow,
-                                           const ModelDownloader::Status& inStatus,
-                                           bool inIsInstalled)
-{
-    const ModelDownloader::Status& shown = inRow.status;
-    const juce::String name = modelSizeToDisplayName(inRow.modelSize);
-    juce::String message;
-
-    if (inStatus.phase == ModelDownloader::Phase::Downloading) {
-        if (shown.phase != ModelDownloader::Phase::Downloading) {
-            // A resumed download starts its count from where it already is, so it is not spoken.
-            inRow.announcedQuarters = percentOf(inStatus) / 25;
-        }
-
-        const int quarters = percentOf(inStatus) / 25;
-
-        if (quarters > inRow.announcedQuarters && quarters < 4) {
-            inRow.announcedQuarters = quarters;
-            message = name + ", " + juce::String(quarters * 25) + "%";
-        }
-    } else if (shown.isBusy() && !inStatus.isBusy()) {
-        if (inIsInstalled) {
-            message = name + " model downloaded";
-        } else if (inStatus.phase == ModelDownloader::Phase::Failed) {
-            message = name + " download failed: " + inStatus.errorMessage;
-        } else {
-            message = name + " download stopped";
-        }
-    }
-
-    // Through the window rather than the panel: the panel may have been closed while it downloaded.
-    if (message.isNotEmpty()) {
-        if (auto* window = getTopLevelComponent()) {
-            nn::a11y::announce(*window, message);
-        }
-    }
 }

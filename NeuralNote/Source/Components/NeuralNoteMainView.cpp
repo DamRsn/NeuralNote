@@ -9,13 +9,11 @@
 #include "MidiFileWriter.h"
 #include "NeuralNoteTooltips.h"
 #include "NNFileUtils.h"
-#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnGlobalSettings.h"
 #include "NnLogger.h"
 #include "NnLook.h"
 #include "PluginEditor.h"
-#include "TimeDisplay.h"
 
 namespace
 {
@@ -29,6 +27,7 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
     , mSidebar(processor)
     , mVisualizationPanel(&processor)
     , mInstrumentMenu(processor)
+    , mActivityAnnouncer(processor, *this)
 {
     mProcessor.addListenerToStateValueTree(this);
     jassert(mProcessor.getValueTree().hasProperty(NnId::PlayheadCenteredId));
@@ -57,12 +56,6 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
         mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
     };
 
-    // Closed from inside the panel: the focus was in it, and goes back to the button that opened it.
-    mVisualizationPanel.onModelPanelClosed = [this] {
-        mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
-        mTopBar.getModelButton().grabKeyboardFocus();
-    };
-
     mTopBar.getSettingsButton().onClick = [this] {
         _buildSettingsMenu();
         mSettingsMenu->showMenuAsync(PopupMenu::Options().withTargetComponent(&mTopBar.getSettingsButton()));
@@ -83,8 +76,9 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
 
     _updateTooltipVisibility();
 
-    setWantsKeyboardFocus(true);
     setTitle("NeuralNote");
+    setWantsKeyboardFocus(true);
+    addMouseListener(this, true);
 
     updateEnablements();
 
@@ -130,15 +124,6 @@ void NeuralNoteMainView::_setInstrumentMenuOpen(bool inIsOpen)
         // Above the update notification, which is added after it and would otherwise sit on top.
         mInstrumentMenu.toFront(false);
     }
-
-    if (!inIsOpen) {
-        // The menu took the focus to hear Escape. It goes back to the "+" that opened the menu, so
-        // a keyboard or screen reader user is where they were; the transport shortcuts still reach
-        // this from there. Here when the "+" has gone.
-        if (!mSidebar.focusAddButton()) {
-            grabKeyboardFocus();
-        }
-    }
 }
 
 void NeuralNoteMainView::paint(Graphics& g)
@@ -153,24 +138,9 @@ void NeuralNoteMainView::timerCallback()
     // The model panel changes what the button shows -- its cross, its selection -- without telling it.
     mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
 
+    mActivityAnnouncer.update();
+
     const State processor_state = mProcessor.getState();
-
-    // The progress is spoken as it goes, pausing and resuming included; the end is spoken here,
-    // with what it produced. A paused run is not over, so it does not count as an end.
-    const bool is_transcribing = processor_state == Processing || processor_state == Paused;
-
-    if (mWasTranscribing && !is_transcribing) {
-        if (processor_state == PopulatedAudioAndMidiRegions) {
-            const int num_notes = mProcessor.getInstrumentMixer()->getTotalNoteCount();
-            nn::a11y::announce(*this,
-                               "Transcription finished, " + juce::String(num_notes)
-                                   + (num_notes == 1 ? " note" : " notes"));
-        } else {
-            nn::a11y::announce(*this, "Transcription stopped");
-        }
-    }
-
-    mWasTranscribing = is_transcribing;
 
     if (mPrevState != processor_state) {
         mPrevState = processor_state;
@@ -198,104 +168,74 @@ bool NeuralNoteMainView::keyPressed(const KeyPress& key)
         return true;
     }
 
-    if (key == KeyPress::spaceKey) {
+    // Space presses a button that has the focus; P always reaches this.
+    if (key == KeyPress::spaceKey || key == KeyPress('p', juce::ModifierKeys::noModifiers, 0)) {
         mTopBar.getPlayPauseButton().triggerClick();
         return true;
     }
 
     if (key == KeyPress(KeyPress::backspaceKey, ModifierKeys::shiftModifier, 0)) {
-        auto& clear_button = mVisualizationPanel.getToolbar().getClearButton();
-
-        if (clear_button.isEnabled()) {
-            clear_button.triggerClick();
-        } else {
-            nn::a11y::announce(*this, "Nothing to clear");
-        }
-
-        return true;
-    }
-
-    // Clicking the waveform is the only other way to move the playhead. Ctrl keeps plain arrows
-    // for the faders, which pass Ctrl+arrows on to here.
-    if (key.getModifiers().isCtrlDown() && !key.getModifiers().isAltDown()
-        && (key.isKeyCode(KeyPress::leftKey) || key.isKeyCode(KeyPress::rightKey))) {
-        const double step = key.getModifiers().isShiftDown() ? 5.0 : 1.0;
-        _seekBy(key.isKeyCode(KeyPress::leftKey) ? -step : step);
+        mVisualizationPanel.getToolbar().getClearButton().triggerClick();
         return true;
     }
 
     if (key == KeyPress('r', juce::ModifierKeys::noModifiers, 0)) {
-        _pressShortcut(mTopBar.getRecordButton(), "Record", "Clear the audio to record");
+        mTopBar.getRecordButton().triggerClick();
         return true;
     }
 
     if (key == KeyPress('m', juce::ModifierKeys::noModifiers, 0)) {
-        _pressShortcut(mTopBar.getMuteButton(), "Mute input", "Mute input is not available now");
+        mTopBar.getMuteButton().triggerClick();
         return true;
     }
 
     if (key == KeyPress('c', juce::ModifierKeys::noModifiers, 0)) {
-        _pressShortcut(mTopBar.getFollowButton(), "Follow playhead", "No audio to play");
+        mTopBar.getFollowButton().triggerClick();
         return true;
     }
 
     if (key == KeyPress('l', juce::ModifierKeys::noModifiers, 0)) {
-        _pressShortcut(mTopBar.getLoopButton(), "Loop", "No audio to play");
+        mTopBar.getLoopButton().triggerClick();
         return true;
     }
 
-    // Controls that use the arrows have taken them by now. Left to go on, they would reach the
-    // host and move the focus out of the plugin.
-    if (key == KeyPress::leftKey || key == KeyPress::rightKey || key == KeyPress::upKey || key == KeyPress::downKey) {
+    // Ctrl on Windows and Linux, Cmd on macOS, where Ctrl + arrows switch desktops.
+    const ModifierKeys modifiers = key.getModifiers();
+
+    if (modifiers.isCommandDown() && !modifiers.isAltDown()
+        && (key.isKeyCode(KeyPress::leftKey) || key.isKeyCode(KeyPress::rightKey))) {
+        const double seconds = modifiers.isShiftDown() ? 5.0 : 1.0;
+        _seekBy(key.isKeyCode(KeyPress::leftKey) ? -seconds : seconds);
+        return true;
+    }
+
+    if (key == KeyPress::escapeKey && mVisualizationPanel.isModelPanelVisible()) {
+        mVisualizationPanel.setModelPanelOpen(false);
         return true;
     }
 
     return false;
 }
 
-std::unique_ptr<AccessibilityHandler> NeuralNoteMainView::createAccessibilityHandler()
+void NeuralNoteMainView::mouseDown(const MouseEvent& e)
 {
-    return std::make_unique<AccessibilityHandler>(*this, AccessibilityRole::group);
-}
-
-void NeuralNoteMainView::_pressShortcut(NnFlatButton& inButton, const String& inName, const String& inWhyUnavailable)
-{
-    if (!inButton.isEnabled()) {
-        nn::a11y::announce(*this, inWhyUnavailable);
-        return;
-    }
-
-    // The click arrives a moment later, so the new state is worked out here. With the focus on the
-    // button NVDA reports the change itself.
-    const bool will_be_on = !inButton.getToggleState();
-    inButton.triggerClick();
-
-    if (!inButton.hasKeyboardFocus(false)) {
-        nn::a11y::announce(*this, inName + (will_be_on ? " on" : " off"));
-    }
+    nn::a11y::focusFromClick(e.eventComponent);
 }
 
 void NeuralNoteMainView::_seekBy(double inSeconds)
 {
     if (!mProcessor.canPlay()) {
-        nn::a11y::announce(*this, "No audio to play");
         return;
     }
+
+    // The player refuses the very end of the audio.
+    const double last_position = std::max(0.0, mProcessor.getSourceAudioManager()->getAudioSampleDuration() - 0.01);
 
     Player* player = mProcessor.getPlayer();
-    const double duration = mProcessor.getSourceAudioManager()->getAudioSampleDuration();
-    const double current = player->getPlayheadPositionSeconds();
+    const double position = std::clamp(player->getPlayheadPositionSeconds() + inSeconds, 0.0, last_position);
 
-    // The player refuses the very end of the audio, so the last stop is a hundredth before it.
-    const double target = std::clamp(current + inSeconds, 0.0, std::max(0.0, duration - 0.01));
-
-    // Already at that end: nothing moved, so nothing is said.
-    if (std::abs(target - current) < 0.005) {
-        return;
-    }
-
-    player->setPlayheadPositionSeconds(target);
-    nn::a11y::announce(*this, TimeDisplay::formatTime(target));
+    player->setPlayheadPositionSeconds(position);
+    nn::a11y::announce(*this, TimeDisplay::formatTime(position));
 }
 
 void NeuralNoteMainView::updateEnablements()

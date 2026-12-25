@@ -11,8 +11,8 @@
 #include "Keyboard.h"
 #include "ModelDownloadPanel.h"
 #include "NnFlatButton.h"
-#include "NnGroupViewport.h"
 #include "NnToolbar.h"
+#include "NnViewport.h"
 #include "PluginProcessor.h"
 #include "StatusBar.h"
 #include "TimelineGutter.h"
@@ -51,9 +51,6 @@ public:
 
     /** Called when the model transcriptions use changes, see ModelDownloadPanel::onModelInUseChanged. */
     std::function<void()> onModelInUseChanged;
-
-    /** Called after the panel's own Close button or Escape has closed it. */
-    std::function<void()> onModelPanelClosed;
 
     Viewport& getAudioMidiViewport();
 
@@ -95,7 +92,7 @@ private:
     NnToolbar mToolbar;
     TimelineGutter mGutter;
     Keyboard mKeyboard;
-    NnGroupViewport mAudioMidiViewport;
+    NnViewport mAudioMidiViewport;
     CombinedAudioMidiRegion mCombinedAudioMidiRegion;
     StatusBar mStatusBar;
 

@@ -15,6 +15,8 @@
  * to reset and SliderParameterAttachment all keep working -- the LookAndFeel is bypassed rather
  * than replaced.
  *
+ * Tab focuses it, a click does not; see NnButton.
+ *
  * With one exception. juce::Slider takes the pixel range it maps values across from
  * LookAndFeel::getSliderLayout, which insets it by getSliderThumbRadius -- a thumb far wider than
  * this one, derived from the slider's height. Painting the thumb over a narrower travel than the
@@ -30,17 +32,26 @@ public:
         thumbColourId = 0x6e9b202,
     };
 
-    NnFlatSlider();
+    /** @param inTitle What a screen reader calls it. */
+    explicit NnFlatSlider(const juce::String& inTitle = {});
 
     ~NnFlatSlider() override;
 
     void paint(juce::Graphics& g) override;
 
+    void paintOverChildren(juce::Graphics& g) override;
+
     /**
-     * Arrows move by one step, Page Up and Page Down by ten, Home goes to the maximum and End to the minimum.
-     * JUCE's own step is the value's precision, which on a fine range takes hundreds of presses.
+     * Arrows move by one step, Page Up and Page Down by ten, Home and End go to either end. JUCE's own
+     * step is the value's precision, which on a fine range takes hundreds of presses.
      */
     bool keyPressed(const juce::KeyPress& inKey) override;
+
+    void focusGained(FocusChangeType inCause) override;
+
+    void focusLost(FocusChangeType inCause) override;
+
+    void enablementChanged() override;
 
     /** The arrow key step, in the slider's units. By default a hundredth of the range. */
     void setKeyStep(double inStep) { mKeyStep = inStep; }

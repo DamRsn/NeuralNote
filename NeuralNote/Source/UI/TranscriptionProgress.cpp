@@ -5,7 +5,6 @@
 #include "TranscriptionProgress.h"
 
 #include "NeuralNoteTooltips.h"
-#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnIcons.h"
 #include "NnLook.h"
@@ -44,6 +43,32 @@ float pulseAt(double inMilliseconds)
 
     return std::round((PULSE_MIN + (1.0f - PULSE_MIN) * eased) * 100.0f) / 100.0f;
 }
+
+class ProgressValue : public juce::AccessibilityValueInterface
+{
+public:
+    ProgressValue(const NnReadout& inReadout, const int& inPercent)
+        : mReadout(inReadout)
+        , mPercent(inPercent)
+    {
+    }
+
+    bool isReadOnly() const override { return true; }
+
+    double getCurrentValue() const override { return std::max(0, mPercent); }
+
+    juce::String getCurrentValueAsString() const override { return mReadout.getReadout(); }
+
+    void setValue(double) override {}
+
+    void setValueAsString(const juce::String&) override {}
+
+    AccessibleValueRange getRange() const override { return {{0.0, 100.0}, 1.0}; }
+
+private:
+    const NnReadout& mReadout;
+    const int& mPercent;
+};
 } // namespace
 
 TranscriptionProgress::TranscriptionProgress(NeuralNoteAudioProcessor& inProcessor)
@@ -69,106 +94,32 @@ TranscriptionProgress::TranscriptionProgress(NeuralNoteAudioProcessor& inProcess
 
     addAndMakeVisible(mPauseResumeButton);
 
-    // A Tab stop while a transcription runs, so a screen reader can read how far it has got.
     setTitle("Transcription progress");
-    setWantsKeyboardFocus(true);
+}
+
+juce::String TranscriptionProgress::getReadout() const
+{
+    const bool loading = mDisplayedPhase == MuscriptorEngine::Phase::LoadingModel;
+
+    juce::String readout = mIsCancelling ? "Cancelling"
+                           : mIsPaused   ? "Paused"
+                           : loading     ? "Loading model"
+                                         : "Transcribing";
+
+    if (mDisplayedPercent >= 0) {
+        readout << ", " << mDisplayedPercent << "%";
+    }
+
+    return readout;
 }
 
 std::unique_ptr<juce::AccessibilityHandler> TranscriptionProgress::createAccessibilityHandler()
 {
-    class ValueInterface final : public juce::AccessibilityValueInterface
-    {
-    public:
-        explicit ValueInterface(TranscriptionProgress& inOwner)
-            : mOwner(inOwner)
-        {
-        }
-
-        bool isReadOnly() const override { return true; }
-
-        double getCurrentValue() const override { return static_cast<double>(juce::jmax(0, mOwner.mDisplayedPercent)); }
-
-        void setValue(double) override {}
-
-        juce::String getCurrentValueAsString() const override { return mOwner._getProgressText(); }
-
-        void setValueAsString(const juce::String&) override {}
-
-        AccessibleValueRange getRange() const override { return {{0.0, 100.0}, 1.0}; }
-
-    private:
-        TranscriptionProgress& mOwner;
-    };
-
     return std::make_unique<juce::AccessibilityHandler>(
         *this,
         juce::AccessibilityRole::progressBar,
         juce::AccessibilityActions {},
-        juce::AccessibilityHandler::Interfaces {std::make_unique<ValueInterface>(*this)});
-}
-
-void TranscriptionProgress::_announceProgress(bool inIsFirstFrame)
-{
-    // Only the bar shows the progress, and a screen reader stays silent about a progress bar that
-    // does not have the focus, so the milestones are spoken instead.
-    if (!isShowing()) {
-        return;
-    }
-
-    if (mIsPaused) {
-        // A run already paused when the window opens was not just paused, so it is not said.
-        if (!mHasAnnouncedPause && !inIsFirstFrame) {
-            nn::a11y::announce(*this, "Transcription paused");
-        }
-
-        mHasAnnouncedPause = true;
-        return;
-    }
-
-    // Resumed: the phase is said again, so the user hears the run is going.
-    const bool is_resumed = mHasAnnouncedPause;
-
-    if (is_resumed) {
-        mHasAnnouncedPause = false;
-        mHasAnnouncedPhase = false;
-    }
-
-    if (!mHasAnnouncedPhase || mAnnouncedPhase != mDisplayedPhase) {
-        mHasAnnouncedPhase = true;
-        mAnnouncedPhase = mDisplayedPhase;
-        // A resumed run is already part way; only the tenths still to come are spoken.
-        mAnnouncedTenths = juce::jmax(0, mDisplayedPercent) / 10;
-
-        const juce::String phase =
-            mDisplayedPhase == MuscriptorEngine::Phase::LoadingModel ? "Loading model" : "Transcribing";
-        nn::a11y::announce(*this, is_resumed ? "Resumed, " + phase.toLowerCase() : phase);
-        return;
-    }
-
-    // 100% is left to the end of the run, which says how it ended.
-    const int tenths = mDisplayedPercent / 10;
-
-    if (mDisplayedPhase == MuscriptorEngine::Phase::Transcribing && tenths > mAnnouncedTenths && tenths < 10) {
-        mAnnouncedTenths = tenths;
-        nn::a11y::announce(*this, juce::String(tenths * 10) + "%");
-    }
-}
-
-juce::String TranscriptionProgress::_getProgressText() const
-{
-    juce::String text = mIsPaused                                                 ? "Paused"
-                        : mDisplayedPhase == MuscriptorEngine::Phase::LoadingModel ? "Loading model"
-                                                                                   : "Transcribing";
-
-    if (mDisplayedPercent >= 0) {
-        text << ", " << mDisplayedPercent << "%";
-    }
-
-    if (mIsCancelling) {
-        text << ", cancelling";
-    }
-
-    return text;
+        juce::AccessibilityHandler::Interfaces {std::make_unique<ProgressValue>(*this, mDisplayedPercent)});
 }
 
 void TranscriptionProgress::_updateButton(bool inIsPaused, bool inCanPause)
@@ -186,7 +137,6 @@ void TranscriptionProgress::_updateButton(bool inIsPaused, bool inCanPause)
                                static_cast<float>(nn::metrics::pauseResumeGlyphSize));
     mPauseResumeButton.setTooltip(inIsPaused ? NeuralNoteTooltips::resume_transcription
                                              : NeuralNoteTooltips::pause_transcription);
-    // The icon alone says which it is; a screen reader needs it in the name.
     mPauseResumeButton.setTitle(inIsPaused ? "Resume transcription" : "Pause transcription");
 }
 
@@ -270,15 +220,8 @@ void TranscriptionProgress::_onVBlankCallback()
         mDisplayedPhase = MuscriptorEngine::Phase::LoadingModel;
         mDisplayedPercent = -1;
         mPulse = 1.0f;
-        mHasAnnouncedPhase = false;
-        mHasAnnouncedPause = false;
-        mAnnouncedTenths = 0;
-        mWasUnfinished = false;
         return;
     }
-
-    const bool is_first_frame = !mWasUnfinished;
-    mWasUnfinished = true;
 
     const auto* manager = mProcessor.getTranscriptionManager();
     const bool is_paused = state == Paused;
@@ -305,9 +248,7 @@ void TranscriptionProgress::_onVBlankCallback()
         return;
     }
 
-    // The pulse alone is only animation; anything else is news for a screen reader.
-    const bool reading_changed = progress.phase != mDisplayedPhase || percent != mDisplayedPercent
-                                 || is_cancelling != mIsCancelling || is_paused != mIsPaused;
+    const juce::String previous_readout = getReadout();
 
     mIsPaused = is_paused;
     mCanPause = can_pause;
@@ -317,11 +258,9 @@ void TranscriptionProgress::_onVBlankCallback()
     mPulse = pulse;
     repaint();
 
-    if (reading_changed) {
+    if (getReadout() != previous_readout) {
         if (auto* handler = getAccessibilityHandler()) {
             handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
         }
-
-        _announceProgress(is_first_frame);
     }
 }

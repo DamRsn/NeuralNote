@@ -4,7 +4,6 @@
 
 #include "UpdateCheck.h"
 
-#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnIcons.h"
 #include "NnLook.h"
@@ -42,15 +41,12 @@ bool isNewerVersion(const juce::String& inCandidate, const juce::String& inCurre
 UpdateCheck::UpdateCheck()
 {
     mSeeUpdateButton.setLabel("See update", nn::fonts::buttonLabel());
-    mSeeUpdateButton.setTitle("See update");
     mSeeUpdateButton.setPadding(12, 12, 0);
 
     // Accent-outlined, like Drag MIDI out: it is the one thing this notification is asking for.
     mSeeUpdateButton.setColour(NnFlatButton::backgroundColourId, nn::colours::accentFillButton());
     mSeeUpdateButton.setColour(NnFlatButton::outlineColourId, nn::colours::accent);
     mSeeUpdateButton.setColour(NnFlatButton::textColourId, nn::colours::accentText);
-    // Kept a Tab stop for screen readers. Upstream disables keyboard focus here; the link now
-    // opens the website, and the button keeps our accessible name.
     mSeeUpdateButton.onClick = [this] { mWebsiteUrl.launchInDefaultBrowser(); };
     addChildComponent(mSeeUpdateButton);
 
@@ -59,7 +55,6 @@ UpdateCheck::UpdateCheck()
     mDismissButton.setIcon(nn::icons::crossStroked, NnFlatButton::IconStyle::stroked, nn::metrics::cancelGlyphSize);
     mDismissButton.setCornerRadius(4.0f);
     mDismissButton.setTooltip("Dismiss");
-    mDismissButton.setTitle("Dismiss update notification");
     mDismissButton.onClick = [this] { _hideNotification(); };
     addAndMakeVisible(mDismissButton);
 }
@@ -195,9 +190,6 @@ void UpdateCheck::_showNewVersionAvailableNotification()
     resized();
 
     startTimerHz(5);
-
-    // It hides by itself after a few seconds, so it is said rather than left to be found.
-    nn::a11y::announce(*this, "A new version of NeuralNote is available");
 }
 
 void UpdateCheck::_showOnLatestVersionNotification()
@@ -210,8 +202,6 @@ void UpdateCheck::_showOnLatestVersionNotification()
     resized();
 
     startTimerHz(5);
-
-    nn::a11y::announce(*this, "NeuralNote is up to date");
 }
 
 void UpdateCheck::_hideNotification()

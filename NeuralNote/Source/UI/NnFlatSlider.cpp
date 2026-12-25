@@ -4,6 +4,7 @@
 
 #include "NnFlatSlider.h"
 
+#include "NnAccessibility.h"
 #include "NnLook.h"
 
 int NnFlatSlider::ThumbLayout::getSliderThumbRadius(juce::Slider&)
@@ -11,7 +12,7 @@ int NnFlatSlider::ThumbLayout::getSliderThumbRadius(juce::Slider&)
     return THUMB_INDENT;
 }
 
-NnFlatSlider::NnFlatSlider()
+NnFlatSlider::NnFlatSlider(const juce::String& inTitle)
     : juce::Slider(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
 {
     setLookAndFeel(&mThumbLayout.get());
@@ -22,8 +23,7 @@ NnFlatSlider::NnFlatSlider()
 
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 
-    // juce::Slider opts out of keyboard focus by default. Opted back in so Tab, the arrow keys and
-    // screen readers can reach it; a click still leaves the focus where it was.
+    setTitle(inTitle);
     setWantsKeyboardFocus(true);
     setMouseClickGrabsKeyboardFocus(false);
 }
@@ -36,35 +36,54 @@ NnFlatSlider::~NnFlatSlider()
 
 bool NnFlatSlider::keyPressed(const juce::KeyPress& inKey)
 {
-    // Ctrl+arrows belong to the main view, which moves the playhead.
-    if (inKey.getModifiers().isAnyModifierKeyDown()) {
-        return juce::Slider::keyPressed(inKey);
-    }
-
     const double step = mKeyStep > 0.0 ? mKeyStep : (getMaximum() - getMinimum()) / 100.0;
-    double new_value = getValue();
+    double value = getValue();
 
     if (inKey == juce::KeyPress::rightKey || inKey == juce::KeyPress::upKey) {
-        new_value += step;
+        value += step;
     } else if (inKey == juce::KeyPress::leftKey || inKey == juce::KeyPress::downKey) {
-        new_value -= step;
+        value -= step;
     } else if (inKey == juce::KeyPress::pageUpKey) {
-        new_value += 10.0 * step;
+        value += 10.0 * step;
     } else if (inKey == juce::KeyPress::pageDownKey) {
-        new_value -= 10.0 * step;
+        value -= 10.0 * step;
     } else if (inKey == juce::KeyPress::homeKey) {
-        new_value = getMaximum();
+        value = getMinimum();
     } else if (inKey == juce::KeyPress::endKey) {
-        new_value = getMinimum();
+        value = getMaximum();
     } else {
         return juce::Slider::keyPressed(inKey);
     }
 
-    // Wraps the change in a gesture, so a host records it as automation like a drag.
+    // A gesture, so that a host records it as automation like a drag.
     const ScopedDragNotification drag(*this);
-    setValue(juce::jlimit(getMinimum(), getMaximum(), new_value), juce::sendNotificationSync);
+    setValue(value, juce::sendNotificationSync);
 
     return true;
+}
+
+void NnFlatSlider::focusGained(FocusChangeType)
+{
+    repaint();
+}
+
+void NnFlatSlider::focusLost(FocusChangeType)
+{
+    repaint();
+}
+
+void NnFlatSlider::enablementChanged()
+{
+    juce::Slider::enablementChanged();
+
+    if (!isEnabled() && hasKeyboardFocus(false)) {
+        nn::a11y::handOffFocus(*this);
+    }
+}
+
+void NnFlatSlider::paintOverChildren(juce::Graphics& g)
+{
+    nn::drawFocusRing(g, *this, THUMB_WIDTH);
 }
 
 void NnFlatSlider::paint(juce::Graphics& g)

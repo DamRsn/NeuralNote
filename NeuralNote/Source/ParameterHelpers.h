@@ -77,8 +77,6 @@ inline std::unique_ptr<RangedAudioParameter> getRangedAudioParamForID(ParamIdEnu
         case MuteId:
             return std::make_unique<AudioParameterBool>(toJuceParameterID(id), toName(id), false);
         case MixId:
-            // The texts are what screen readers and the host's parameter list show. Without them a
-            // value reads as a bare number with no unit.
             return std::make_unique<AudioParameterFloat>(
                 toJuceParameterID(id),
                 toName(id),

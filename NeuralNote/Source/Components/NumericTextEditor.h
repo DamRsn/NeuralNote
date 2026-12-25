@@ -5,6 +5,7 @@
 #ifndef NUMERICTEXTEDITOR_H
 #define NUMERICTEXTEDITOR_H
 
+#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnLook.h"
 #include "PluginProcessor.h"
@@ -44,8 +45,8 @@ public:
         setClicksOutsideDismissVirtualKeyboard(true);
         setSelectAllWhenFocused(true);
         setTextToShowWhenEmpty(numberToStr(inDefaultValue), nn::colours::textDim);
-        onReturnKey = [this] { giveAwayKeyboardFocus(); };
-        onEscapeKey = [this] { giveAwayKeyboardFocus(); };
+        onReturnKey = [this] { _leave(); };
+        onEscapeKey = [this] { _leave(); };
 
         onTextChange = [this, inPropIdentifier, inValidator]() {
             auto text = getText();
@@ -83,7 +84,7 @@ public:
 
     void focusGained(FocusChangeType cause) override
     {
-        ignoreUnused(cause);
+        mReachedByTab = cause == focusChangedByTabKey;
         Desktop::getInstance().addGlobalMouseListener(this);
     }
 
@@ -91,9 +92,7 @@ public:
     {
         TextEditor::enablementChanged();
 
-        // JUCE picks the screen reader role once, when the handler is created: static text while
-        // disabled, edit field while enabled. Rebuild it so a field that starts disabled is not
-        // left as static text after it is enabled.
+        // JUCE picks the role, editable or static text, when it creates the handler.
         invalidateAccessibilityHandler();
     }
 
@@ -146,9 +145,21 @@ public:
     }
 
 private:
+    /** On to the next control when Tab led here, else back to where the shortcuts work. */
+    void _leave()
+    {
+        if (mReachedByTab) {
+            moveKeyboardFocusToSibling(true);
+        } else {
+            nn::a11y::focusFromClick(getParentComponent());
+        }
+    }
+
     NeuralNoteAudioProcessor* mProcessor;
 
     const Identifier mIdentifier;
+
+    bool mReachedByTab = false;
 };
 
 #endif //NUMERICTEXTEDITOR_H

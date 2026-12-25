@@ -68,7 +68,7 @@ private:
     VBlankAttachment mVBlankAttachment;
 
     // The only way in to the file chooser.
-    NnFlatButton mLoadButton {"LoadAudio"};
+    NnFlatButton mLoadButton {"Load audio file"};
 
     std::shared_ptr<juce::FileChooser> mFileChooser;
 

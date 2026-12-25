@@ -9,6 +9,7 @@
 
 #include "MuscriptorEngine.h"
 #include "NnFlatButton.h"
+#include "NnReadout.h"
 
 class NeuralNoteAudioProcessor;
 
@@ -20,7 +21,7 @@ class NeuralNoteAudioProcessor;
  * Lives in the status bar and is never modal -- the roll fills in as the run goes, so nothing may
  * cover it.
  */
-class TranscriptionProgress : public juce::Component
+class TranscriptionProgress : public NnReadout
 {
 public:
     explicit TranscriptionProgress(NeuralNoteAudioProcessor& inProcessor);
@@ -32,27 +33,21 @@ public:
 
     void paint(juce::Graphics& g) override;
 
+    juce::String getReadout() const override;
+
+    /** A progress bar rather than plain text. */
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
     /** Polls the engine's progress; only repaints when the phase, the percentage or the pulse moved. */
     void _onVBlankCallback();
 
-    /** The phase and percentage in words, as a screen reader reads the bar. */
-    juce::String _getProgressText() const;
-
-    /**
-     * Speaks a phase change, each further tenth of the transcription, a pause and a resume,
-     * wherever the focus is.
-     */
-    void _announceProgress(bool inIsFirstFrame);
-
     /** Shows pause while running, or stop if the run cannot pause, and resume while paused. */
     void _updateButton(bool inIsPaused, bool inCanPause);
 
     NeuralNoteAudioProcessor& mProcessor;
 
-    NnFlatButton mPauseResumeButton {"PauseResumeTranscription"};
+    NnFlatButton mPauseResumeButton {"Pause transcription"};
 
     juce::VBlankAttachment mVBlankAttachment;
 
@@ -66,20 +61,10 @@ private:
     // Whether the running transcription can be paused, rather than only stopped.
     bool mCanPause = true;
 
-    // Whether the last frame already showed an unfinished run, so a paused run found on opening
-    // the window is not announced as if it had just been paused.
-    bool mWasUnfinished = false;
-
     MuscriptorEngine::Phase mDisplayedPhase = MuscriptorEngine::Phase::LoadingModel;
     // Negative while the phase has no measurable progress yet.
     int mDisplayedPercent = -1;
     float mPulse = 1.0f;
-
-    // What the screen reader was last told unprompted: the phase, then each tenth of the way through.
-    bool mHasAnnouncedPhase = false;
-    MuscriptorEngine::Phase mAnnouncedPhase = MuscriptorEngine::Phase::LoadingModel;
-    int mAnnouncedTenths = 0;
-    bool mHasAnnouncedPause = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TranscriptionProgress)
 };

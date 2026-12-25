@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 
 #include "NnFlatSlider.h"
+#include "NnReadout.h"
 #include "TranscriptionProgress.h"
 
 class NeuralNoteAudioProcessor;
@@ -20,7 +21,7 @@ class NeuralNoteAudioProcessor;
  * timer; nothing there moves while the transport runs. The progress group drives its own repaints.
  */
 class StatusBar
-    : public juce::Component
+    : public NnReadout
     , private juce::ChangeListener
 {
 public:
@@ -32,12 +33,13 @@ public:
 
     void paint(juce::Graphics& g) override;
 
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    /** Also names the file and the instruments, which the window paints elsewhere. */
+    juce::String getReadout() const override;
 
     /** Re-derives whether the progress group is showing. */
     void updateEnablements();
 
-    /** Moves the keyboard focus to the progress group, if it is showing. */
+    /** Focuses the progress group, if a transcription is running. */
     void focusProgress();
 
     /** Called with the slider's normalised position whenever the user moves it. */
@@ -49,13 +51,13 @@ public:
 private:
     void changeListenerCallback(juce::ChangeBroadcaster* inSource) override;
 
-    /** What the bar shows on the left: counts, model, pitch range and duration. */
+    /** The figures on the left. */
     juce::StringArray _getSegments() const;
 
     NeuralNoteAudioProcessor& mProcessor;
 
     TranscriptionProgress mProgress;
-    NnFlatSlider mZoomSlider;
+    NnFlatSlider mZoomSlider {"Vertical zoom"};
 
     juce::Rectangle<int> mZoomIconBounds;
 

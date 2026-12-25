@@ -1,65 +1,58 @@
 //
-// Accessibility helpers that fill gaps in JUCE's screen reader support.
+// Keyboard focus and screen reader helpers. The Nn base components use them, so that a component
+// built on those needs no accessibility code of its own beyond a name.
 //
 
 #ifndef NnAccessibility_h
 #define NnAccessibility_h
-
-#include <functional>
 
 #include <JuceHeader.h>
 
 namespace nn::a11y
 {
 /**
- * Tells the screen reader that a check box was ticked or unticked.
+ * Has the screen reader speak a message wherever the focus is. A newer message replaces an unspoken
+ * older one.
  *
- * On Windows, JUCE reports the new tick state to UI Automation only when the screen reader itself
- * toggles the control. A tick made with Space or Return from the plugin's own key handling
- * changes the state silently, so NVDA says nothing until the focus leaves and comes back. Call
- * this after changing the toggle state of a toggleable button. It does nothing elsewhere.
- */
-void notifyToggleStateChanged(juce::Component& inComponent);
-
-/**
- * Has the screen reader speak a short message wherever the focus is, for news the user did not
- * move the focus to hear: transcription progress, a finished job.
- *
- * Raised as a UI Automation notification from inSource, which must be showing. JUCE's own
- * AccessibilityHandler::postAnnouncement speaks through a separate SAPI voice on Windows rather
- * than through the screen reader, so it is not used. A newer message replaces an unspoken older one.
+ * @param inSource Any component of the window to speak from.
  */
 void announce(juce::Component& inSource, const juce::String& inMessage);
 
 /**
- * announce() after a short delay, for the result of a native dialog: a screen reader drops
- * notifications until the focus is back in the plugin's window.
+ * announce() once the focus has had time to return from a native dialog. Until then, a screen
+ * reader drops announcements.
  */
-void announceLater(juce::Component& inSource, const juce::String& inMessage);
+void announceAfterDialog(juce::Component& inSource, const juce::String& inMessage);
+
+/** Tells the screen reader that a button's toggle state changed. */
+void notifyToggleStateChanged(juce::Button& inButton);
 
 /**
- * A handler for a painted read-out (status line, time display): static text whose name is the text
- * it currently shows, built each time the screen reader asks. Return it from the component's
- * createAccessibilityHandler(), and give the component keyboard focus so it is a Tab stop.
+ * @return Whether the focus was moved by keyboard: it is on a component that clicks do not focus.
  */
-std::unique_ptr<juce::AccessibilityHandler> makeReadoutHandler(juce::Component& inComponent,
-                                                               std::function<juce::String()> inText);
+bool isNavigatingByKeyboard();
 
 /**
- * A handler for a toggleable button that carries its state in the toggle pattern alone.
- *
- * JUCE's own handler adds a read-only "On"/"Off" value next to it, and NVDA then says "read only" on
- * every check box. Return this from createAccessibilityHandler() of a toggleable button.
+ * Focuses the closest component that takes the focus on a click, from inTarget up through its
+ * parents. Buttons, sliders and readouts do not, so that Space still plays after a click on one.
  */
-std::unique_ptr<juce::AccessibilityHandler> makeToggleHandler(juce::Button& inButton, juce::AccessibilityRole inRole);
+void focusFromClick(juce::Component* inTarget);
 
-/**
- * Hands the keyboard focus from inComponent to the next control, or to the nearest one still working.
- *
- * Call it just before a focused control goes away. JUCE otherwise leaves the plugin with no focus at
- * all when a focused control is disabled: NVDA goes silent, and Tab and the shortcuts reach the host.
- */
-void moveFocusOn(juce::Component& inComponent);
+/** Moves the focus from a component that is being disabled to the closest one still usable. */
+void handOffFocus(juce::Component& inComponent);
+
+/** A component that screen readers present as a group, named by its title. */
+template <typename Base>
+class Group : public Base
+{
+public:
+    using Base::Base;
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+    }
+};
 } // namespace nn::a11y
 
 #endif // NnAccessibility_h

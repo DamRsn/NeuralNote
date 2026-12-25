@@ -4,12 +4,13 @@
 
 #include "NnFlatButton.h"
 
-#include "NnAccessibility.h"
 #include "NnIcons.h"
 
 NnFlatButton::NnFlatButton(const juce::String& inName)
-    : juce::Button(inName)
+    : NnButton(inName)
 {
+    setCornerRadius(static_cast<float>(nn::metrics::controlCorner));
+
     setColour(backgroundColourId, juce::Colours::transparentBlack);
     setColour(backgroundOnColourId, nn::colours::bgControlActive);
     setColour(iconColourId, nn::colours::textIcon);
@@ -20,10 +21,6 @@ NnFlatButton::NnFlatButton(const juce::String& inName)
     setColour(outlineOnColourId, juce::Colours::transparentBlack);
 
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
-
-    // Reachable with Tab for keyboard and screen reader users, but a click leaves the focus where it
-    // was, so the main view keeps hearing its transport shortcuts.
-    setMouseClickGrabsKeyboardFocus(false);
 }
 
 void NnFlatButton::setIcon(IconBuilder inBuilder, IconStyle inStyle, float inSizePx)
@@ -45,12 +42,7 @@ void NnFlatButton::setLabel(const juce::String& inText, juce::Font inFont, float
     mLabel = inText;
     mLabelFont = std::move(inFont);
     mLabelTracking = inTrackingEm;
-    repaint();
-}
-
-void NnFlatButton::setCornerRadius(float inRadius)
-{
-    mCornerRadius = inRadius;
+    setButtonText(inText);
     repaint();
 }
 
@@ -82,46 +74,9 @@ int NnFlatButton::getIdealWidth() const
 
 void NnFlatButton::enablementChanged()
 {
+    NnButton::enablementChanged();
     setMouseCursor(isEnabled() ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     repaint();
-
-    // JUCE drops the focus right after this call, which would leave the plugin with none at all.
-    if (!isEnabled() && hasKeyboardFocus(false)) {
-        nn::a11y::moveFocusOn(*this);
-    }
-}
-
-bool NnFlatButton::keyPressed(const juce::KeyPress& inKey)
-{
-    // JUCE buttons only answer Return. Space would otherwise reach the main view's play shortcut or
-    // the host, instead of pressing the button that has the focus.
-    if (inKey == juce::KeyPress::spaceKey && isEnabled()) {
-        triggerClick();
-        return true;
-    }
-
-    return juce::Button::keyPressed(inKey);
-}
-
-std::unique_ptr<juce::AccessibilityHandler> NnFlatButton::createAccessibilityHandler()
-{
-    if (isToggleable()) {
-        return nn::a11y::makeToggleHandler(*this, juce::AccessibilityRole::button);
-    }
-
-    return juce::Button::createAccessibilityHandler();
-}
-
-void NnFlatButton::buttonStateChanged()
-{
-    juce::Button::buttonStateChanged();
-
-    // Also called on hover and press; only a change of the toggle state is passed on, so NVDA hears
-    // a toggle made with Space or Return, or by the transport, while the button has the focus.
-    if (getToggleState() != mAnnouncedToggleState) {
-        mAnnouncedToggleState = getToggleState();
-        nn::a11y::notifyToggleStateChanged(*this);
-    }
 }
 
 void NnFlatButton::paintButton(juce::Graphics& g, bool inIsHighlighted, bool inIsDown)
@@ -139,14 +94,14 @@ void NnFlatButton::paintButton(juce::Graphics& g, bool inIsHighlighted, bool inI
 
     if (!background.isTransparent()) {
         g.setColour(background.withMultipliedAlpha(alpha));
-        g.fillRoundedRectangle(bounds, mCornerRadius);
+        g.fillRoundedRectangle(bounds, getCornerRadius());
     }
 
     const juce::Colour outline = state.isOn ? findColour(outlineOnColourId) : findColour(outlineColourId);
 
     if (!outline.isTransparent()) {
         g.setColour(outline.withMultipliedAlpha(alpha));
-        g.drawRoundedRectangle(bounds.reduced(0.5f), mCornerRadius, 1.0f);
+        g.drawRoundedRectangle(bounds.reduced(0.5f), getCornerRadius(), 1.0f);
     }
 
     // The icon and the label share one row, centred as a unit, so an icon-only button and an

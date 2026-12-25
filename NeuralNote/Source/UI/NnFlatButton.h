@@ -9,6 +9,7 @@
 
 #include <JuceHeader.h>
 
+#include "NnButton.h"
 #include "NnLook.h"
 
 /**
@@ -21,7 +22,7 @@
  * Hover, pressed and disabled are never separate colour ids; they are derived from the idle and
  * "on" colours by nn::surfaceFor / nn::foregroundFor, so every button in the window reacts alike.
  */
-class NnFlatButton : public juce::Button
+class NnFlatButton : public NnButton
 {
 public:
     enum ColourIds {
@@ -50,9 +51,8 @@ public:
      */
     void setOverlayIcon(IconBuilder inBuilder);
 
+    /** Sets the painted label, and the button text with it. */
     void setLabel(const juce::String& inText, juce::Font inFont, float inTrackingEm = 0.0f);
-
-    void setCornerRadius(float inRadius);
 
     /** Horizontal padding, and the gap between the icon and the label. */
     void setPadding(int inLeft, int inRight, int inIconLabelGap);
@@ -64,12 +64,6 @@ public:
 
     void enablementChanged() override;
 
-    void buttonStateChanged() override;
-
-    bool keyPressed(const juce::KeyPress& inKey) override;
-
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-
 private:
     IconBuilder mIconBuilder;
     IconBuilder mOverlayIconBuilder;
@@ -80,13 +74,9 @@ private:
     juce::Font mLabelFont {juce::FontOptions {}};
     float mLabelTracking = 0.0f;
 
-    float mCornerRadius = static_cast<float>(nn::metrics::controlCorner);
     int mPaddingLeft = 0;
     int mPaddingRight = 0;
     int mIconLabelGap = 7;
-
-    // The toggle state the screen reader was last told about.
-    bool mAnnouncedToggleState = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NnFlatButton)
 };

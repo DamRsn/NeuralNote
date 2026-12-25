@@ -92,7 +92,6 @@ Sidebar::Sidebar(NeuralNoteAudioProcessor& inProcessor)
     mAddButton.setColour(NnFlatButton::backgroundOnColourId, nn::colours::accentFillToggle());
     mAddButton.setColour(NnFlatButton::iconOnColourId, nn::colours::accentText);
     mAddButton.setTooltip(NeuralNoteTooltips::add_instrument);
-    mAddButton.setTitle("Add instruments");
     mAddButton.onClick = [this] {
         if (onAddInstrument != nullptr) {
             onAddInstrument();
@@ -199,16 +198,6 @@ juce::Point<int> Sidebar::getMenuAnchor() const
 void Sidebar::setMenuOpen(bool inIsOpen)
 {
     mAddButton.setToggleState(inIsOpen, juce::dontSendNotification);
-}
-
-bool Sidebar::focusAddButton()
-{
-    if (!mAddButton.isShowing()) {
-        return false;
-    }
-
-    mAddButton.grabKeyboardFocus();
-    return true;
 }
 
 void Sidebar::_onVBlankCallback(double inTimestampSeconds)

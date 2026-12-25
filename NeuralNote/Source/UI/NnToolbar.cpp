@@ -50,11 +50,6 @@ NnToolbar::NnToolbar(NeuralNoteAudioProcessor& inProcessor)
     mTempoEditor->setTooltip(NeuralNoteTooltips::export_tempo);
     mTempoEditor->setTitle("Export tempo");
 
-    // Leaving the field with no target would leave the plugin with no focus at all. The export
-    // button is enabled exactly when this field is.
-    mTempoEditor->onReturnKey = [this] { mExportButton.grabKeyboardFocus(); };
-    mTempoEditor->onEscapeKey = [this] { mExportButton.grabKeyboardFocus(); };
-
     // TextEditor only centres vertically when the line fits below its top indent, so the indent goes
     // and the editor takes the pill's full height.
     mTempoEditor->setIndents(mTempoEditor->getLeftIndent(), 0);
@@ -67,7 +62,6 @@ NnToolbar::NnToolbar(NeuralNoteAudioProcessor& inProcessor)
     mExportButton.setColour(NnFlatButton::iconColourId, nn::colours::textIconSoft);
     mExportButton.setColour(NnFlatButton::textColourId, nn::colours::textButton);
     mExportButton.setTooltip("Write the transcribed MIDI to a file");
-    mExportButton.setTitle("Export MIDI out");
     mExportButton.onClick = [this] { _exportMidiFile(); };
     addAndMakeVisible(mExportButton);
 
@@ -77,7 +71,6 @@ NnToolbar::NnToolbar(NeuralNoteAudioProcessor& inProcessor)
     mClearButton.setColour(NnFlatButton::backgroundColourId, nn::colours::bgControlAlt);
     mClearButton.setColour(NnFlatButton::iconColourId, nn::colours::textIconSoft);
     mClearButton.setTooltip(NeuralNoteTooltips::clear);
-    mClearButton.setTitle("Clear");
     mClearButton.onClick = [this] { _clearOneStep(); };
     addAndMakeVisible(mClearButton);
 
@@ -185,7 +178,7 @@ void NnToolbar::_exportMidiFile()
             }
 
             NnGlobalSettings::setMidiExportDirectory(file.getParentDirectory());
-            nn::a11y::announceLater(*this, "MIDI exported: " + file.getFileName());
+            nn::a11y::announceAfterDialog(*this, "MIDI exported: " + file.getFileName());
         });
 }
 
@@ -197,19 +190,13 @@ void NnToolbar::_clearOneStep()
             mProcessor.getTranscriptionManager()->discardTranscription();
             break;
 
-        // The main view says this one has stopped.
         case Paused:
-            mProcessor.clearTranscription();
-            break;
-
         case PopulatedAudioAndMidiRegions:
             mProcessor.clearTranscription();
-            nn::a11y::announce(*this, "Transcription cleared");
             break;
 
         case AudioLoaded:
             mProcessor.clear();
-            nn::a11y::announce(*this, "Audio cleared");
             break;
 
         // The button is disabled in both.

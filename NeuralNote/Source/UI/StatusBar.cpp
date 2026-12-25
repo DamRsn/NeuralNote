@@ -4,7 +4,6 @@
 
 #include "StatusBar.h"
 
-#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnIcons.h"
 #include "NnLook.h"
@@ -49,9 +48,6 @@ StatusBar::StatusBar(NeuralNoteAudioProcessor& inProcessor)
     // The bar itself is a label; its two controls are not.
     setInterceptsMouseClicks(false, true);
 
-    // A Tab stop of its own, so a screen reader can read the figures painted on the left.
-    setWantsKeyboardFocus(true);
-
     addChildComponent(mProgress);
 
     mZoomSlider.setRange(0.0, 1.0);
@@ -59,7 +55,6 @@ StatusBar::StatusBar(NeuralNoteAudioProcessor& inProcessor)
     mZoomSlider.setColour(NnFlatSlider::fillColourId, nn::colours::zoomFill);
     mZoomSlider.setColour(NnFlatSlider::thumbColourId, nn::colours::zoomThumb);
     mZoomSlider.setTooltip("Piano roll vertical zoom");
-    mZoomSlider.setTitle("Vertical zoom");
     mZoomSlider.textFromValueFunction = [](double inValue) {
         return juce::String(juce::roundToInt(inValue * 100.0)) + "%";
     };
@@ -85,6 +80,8 @@ void StatusBar::setVerticalZoom(float inNorm)
 
 void StatusBar::focusProgress()
 {
+    updateEnablements();
+
     if (mProgress.isShowing()) {
         mProgress.grabKeyboardFocus();
     }
@@ -126,23 +123,18 @@ void StatusBar::paint(juce::Graphics& g)
     drawSegments(g, _getSegments(), getLocalBounds().reduced(PADDING_SIDE, 0));
 }
 
-std::unique_ptr<juce::AccessibilityHandler> StatusBar::createAccessibilityHandler()
+juce::String StatusBar::getReadout() const
 {
-    return nn::a11y::makeReadoutHandler(*this, [this] {
-        // The file name and the instruments are drawn elsewhere in the window; a screen reader user
-        // gets them here in one stop instead of walking the whole mixer.
-        juce::StringArray parts;
-        parts.add(mProcessor.getSourceAudioManager()->getDroppedFilename());
+    juce::StringArray parts {mProcessor.getSourceAudioManager()->getDroppedFilename()};
 
-        for (const auto& entry: mProcessor.getInstrumentMixer()->getEntries()) {
-            parts.add(entry.name);
-        }
+    for (const InstrumentEntry& entry: mProcessor.getInstrumentMixer()->getEntries()) {
+        parts.add(entry.name);
+    }
 
-        parts.addArray(_getSegments());
-        parts.removeEmptyStrings();
+    parts.addArray(_getSegments());
+    parts.removeEmptyStrings();
 
-        return "Status: " + parts.joinIntoString(", ");
-    });
+    return "Status: " + parts.joinIntoString(", ");
 }
 
 juce::StringArray StatusBar::_getSegments() const

@@ -54,21 +54,15 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
     mTranscribeButton.onClick = [this] {
         mProcessor->getTranscriptionManager()->startTranscription();
 
-        // The button is about to hide. Left to itself the focus would land on Clear, where a second
-        // Return would discard the run.
-        mStatusBar.updateEnablements();
-        mStatusBar.focusProgress();
+        // The button is about to hide, which would leave the focus on Clear.
+        if (mTranscribeButton.hasKeyboardFocus(false)) {
+            mStatusBar.focusProgress();
+        }
     };
     addChildComponent(mTranscribeButton);
 
     mModelDownloadPanel.onInstalledModelsChanged = [this] { _layOutTranscribeButton(); };
-    mModelDownloadPanel.onCloseRequested = [this] {
-        setModelPanelOpen(false);
-
-        if (onModelPanelClosed != nullptr) {
-            onModelPanelClosed();
-        }
-    };
+    mModelDownloadPanel.onCloseRequested = [this] { setModelPanelOpen(false); };
     mModelDownloadPanel.onModelInUseChanged = [this] {
         if (onModelInUseChanged != nullptr) {
             onModelInUseChanged();
@@ -226,13 +220,11 @@ void VisualizationPanel::_layOutTranscribeButton()
                                       ? static_cast<int>(InstrumentSelection::get(mProcessor->getValueTree()).size())
                                       : 0;
 
-    const juce::String transcribe_label = instrument_count == 0 ? juce::String("Transcribe")
-                                          : instrument_count == 1
-                                              ? juce::String("Transcribe 1 instrument")
-                                              : "Transcribe " + juce::String(instrument_count) + " instruments";
-
-    mTranscribeButton.setLabel(transcribe_label, nn::fonts::buttonLabel());
-    mTranscribeButton.setTitle(transcribe_label);
+    mTranscribeButton.setLabel(instrument_count == 0 ? juce::String("Transcribe")
+                               : instrument_count == 1
+                                   ? juce::String("Transcribe 1 instrument")
+                                   : "Transcribe " + juce::String(instrument_count) + " instruments",
+                               nn::fonts::buttonLabel());
 
     mTranscribeButton.setBounds(roll.withSizeKeepingCentre(mTranscribeButton.getIdealWidth(), nn::metrics::ctaHeight));
 }

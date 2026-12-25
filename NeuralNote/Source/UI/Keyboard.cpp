@@ -28,8 +28,7 @@ Keyboard::Keyboard()
     // which would take the scrolling with it.
     setScrollButtonWidth(1);
 
-    // Those arrows are real buttons with no name, so once zoomed in they became empty Tab stops.
-    // The keyboard is only a picture of the piano roll's rows: nothing here is for a screen reader.
+    // Only a picture of the piano roll's rows, whose scroll arrows would be nameless Tab stops.
     setAccessible(false);
 
     for (auto* child: getChildren()) {

@@ -72,10 +72,10 @@ private:
 
     NeuralNoteAudioProcessor& mProcessor;
 
-    NnFlatButton mBackButton {"Back"};
-    NnFlatButton mPlayPauseButton {"PlayPause"};
+    NnFlatButton mBackButton {"Back to start"};
+    NnFlatButton mPlayPauseButton {"Play"};
     NnFlatButton mLoopButton {"Loop"};
-    NnFlatButton mFollowButton {"Follow"};
+    NnFlatButton mFollowButton {"Follow playhead"};
     NnFlatButton mRecordButton {"Record"};
 
     // Which of the two icons mPlayPauseButton is carrying, so the 20 Hz sync can skip setting
@@ -87,8 +87,8 @@ private:
     NnFlatButton mModelButton {"Model"};
     juce::String mModelButtonLabel;
 
-    NnFlatSlider mMixSlider;
-    NnFlatSlider mMasterGainSlider;
+    NnFlatSlider mMixSlider {"Mix"};
+    NnFlatSlider mMasterGainSlider {"Output volume"};
 
     NnFlatButton mMuteButton {"Mute"};
     NnFlatButton mSettingsButton {"Settings"};
