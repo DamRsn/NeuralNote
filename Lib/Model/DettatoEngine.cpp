@@ -114,36 +114,12 @@ int DettatoEngine::playableProgram(int inProgram)
     return inProgram;
 }
 
-std::optional<std::size_t> DettatoEngine::findDevice(const std::vector<msl::Device>& inDevices,
-                                                     std::size_t inIndex,
-                                                     const std::vector<dtt::Device>& inDettatoDevices)
-{
-    const msl::Device& wanted = inDevices[inIndex];
-
-    const auto is_wanted = [&wanted](const auto& inDevice) {
-        return inDevice.backend == wanted.backend && inDevice.name == wanted.name;
-    };
-
-    // How many identical devices come before it in its own list, and so in the other one.
-    auto num_before =
-        std::count_if(inDevices.begin(), inDevices.begin() + static_cast<std::ptrdiff_t>(inIndex), is_wanted);
-
-    for (std::size_t i = 0; i < inDettatoDevices.size(); ++i) {
-        if (is_wanted(inDettatoDevices[i]) && num_before-- == 0) {
-            return i;
-        }
-    }
-
-    return std::nullopt;
-}
-
 DettatoEngine::Outcome DettatoEngine::_loadModel(const File& inModelFile, const ComputeDeviceChoice& inDevice)
 {
     jassert(!mPipeline.has_value());
 
-    // The device was picked from muscriptor.cpp's list. Waits if the editor's listing is still
-    // running, which also keeps dettato.cpp from initialising the GPU backends at the same time.
-    const std::vector<msl::Device>& devices = ComputeDevices::get();
+    // Waits if the editor's listing is still running.
+    const std::vector<ggs::Device>& devices = ComputeDevices::get();
 
     const std::optional<std::size_t> device_index = ComputeDevices::resolve(devices, inDevice);
 
@@ -151,13 +127,10 @@ DettatoEngine::Outcome DettatoEngine::_loadModel(const File& inModelFile, const 
     std::string detail;
 
     dtt::LoadOptions options;
+    options.device = device_index;
     options.should_cancel = [this] { return mCancelRequested.load(); };
     options.on_progress = [this](float inProgress) { mProgress = Progress {Phase::LoadingModel, inProgress}; };
     options.error_detail = &detail;
-
-    if (device_index.has_value()) {
-        options.device = findDevice(devices, *device_index, dtt::availableDevices());
-    }
 
     NnLogger::write(NnLogger::Level::Info,
                     "DettatoEngine: loading " + inModelFile.getFileName() + " ("
@@ -165,14 +138,8 @@ DettatoEngine::Outcome DettatoEngine::_loadModel(const File& inModelFile, const 
 
     const double load_start_ms = Time::getMillisecondCounterHiRes();
 
-    // An explicit device dettato.cpp does not list is not loaded anywhere else.
-    std::expected<dtt::Pipeline, dtt::Error> loaded = std::unexpected(dtt::Error::DeviceUnavailable);
-
-    if (!device_index.has_value() || options.device.has_value()) {
-        loaded = dtt::Pipeline::load(NNFileUtils::toPath(inModelFile), std::move(options));
-    } else {
-        detail = "dettato.cpp does not list this device";
-    }
+    std::expected<dtt::Pipeline, dtt::Error> loaded =
+        dtt::Pipeline::load(NNFileUtils::toPath(inModelFile), std::move(options));
 
     const int load_ms = roundToInt(Time::getMillisecondCounterHiRes() - load_start_ms);
 

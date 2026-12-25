@@ -20,7 +20,7 @@ for dir in "$PLUG_DIR"/{Standalone/NeuralNote.app,AU/NeuralNote.component,VST3/N
 
 	# Without it, Metal fails to initialise and Auto runs on the CPU.
 	if ! test -f "$dir/Contents/Resources/default.metallib"; then
-		>&2 echo "Missing $dir/Contents/Resources/default.metallib: build with MUSCRIPTOR_METAL_PRECOMPILED=ON"
+		>&2 echo "Missing $dir/Contents/Resources/default.metallib: build with GGS_METAL_PRECOMPILED=ON"
 		exit 1
 	fi
 done

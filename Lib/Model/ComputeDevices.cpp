@@ -21,13 +21,13 @@ namespace ComputeDevices
 
 namespace
 {
-    std::vector<msl::Device> listDevices()
+    std::vector<ggs::Device> listDevices()
     {
         NnLogger::write(NnLogger::Level::Info, "ComputeDevices: listing devices");
 
-        std::vector<msl::Device> devices = msl::availableDevices();
+        std::vector<ggs::Device> devices = ggs::availableDevices();
 
-        for (const msl::Device& device: devices) {
+        for (const ggs::Device& device: devices) {
             NnLogger::write(NnLogger::Level::Info,
                             "ComputeDevices: " + juce::String(device.name) + " (" + juce::String(device.backend)
                                 + (device.integrated ? ", integrated" : "") + "), "
@@ -42,9 +42,9 @@ namespace
     std::atomic<bool> listingStarted {false};
 
     /** A copy per caller: a shared_future is safe across threads only through separate copies. */
-    std::shared_future<std::vector<msl::Device>> listing()
+    std::shared_future<std::vector<ggs::Device>> listing()
     {
-        static const std::shared_future<std::vector<msl::Device>> future =
+        static const std::shared_future<std::vector<ggs::Device>> future =
             std::async(std::launch::async, listDevices).share();
         listingStarted = true;
         return future;
@@ -52,7 +52,7 @@ namespace
 
     std::optional<Support> checkModel(const juce::File& inModelFile, const ComputeDeviceChoice& inDevice)
     {
-        const std::vector<msl::Device>& devices = get();
+        const std::vector<ggs::Device>& devices = get();
         const std::optional<std::size_t> index = resolve(devices, inDevice);
         const juce::String target = index.has_value() ? juce::String(label(devices, *index)) : juce::String("Auto");
 
@@ -71,7 +71,7 @@ namespace
         bool all_usable = true;
 
         for (std::size_t i = 0; i < devices.size(); ++i) {
-            const std::optional<msl::DeviceSupport>& entry = (*support)[i];
+            const std::optional<ggs::DeviceSupport>& entry = (*support)[i];
 
             if (!entry.has_value()) {
                 continue;
@@ -111,12 +111,12 @@ namespace
     }
 
     /** @return How many devices before inIndex share its name. */
-    int ordinalOf(const std::vector<msl::Device>& inDevices, std::size_t inIndex)
+    int ordinalOf(const std::vector<ggs::Device>& inDevices, std::size_t inIndex)
     {
         const std::string& name = inDevices[inIndex].name;
         return static_cast<int>(std::count_if(inDevices.begin(),
                                               inDevices.begin() + static_cast<std::ptrdiff_t>(inIndex),
-                                              [&name](const msl::Device& inDevice) { return inDevice.name == name; }));
+                                              [&name](const ggs::Device& inDevice) { return inDevice.name == name; }));
     }
 } // namespace
 
@@ -125,7 +125,7 @@ void prepare()
     listing();
 }
 
-const std::vector<msl::Device>* tryGet()
+const std::vector<ggs::Device>* tryGet()
 {
     const auto future = listing();
 
@@ -136,7 +136,7 @@ const std::vector<msl::Device>* tryGet()
     return &future.get();
 }
 
-const std::vector<msl::Device>& get()
+const std::vector<ggs::Device>& get()
 {
     return listing().get();
 }
@@ -207,12 +207,12 @@ void waitForBackgroundWork()
     }
 }
 
-std::size_t autoIndex(const std::vector<msl::Device>& inDevices, const std::optional<Support>& inSupport)
+std::size_t autoIndex(const std::vector<ggs::Device>& inDevices, const std::optional<Support>& inSupport)
 {
-    return inSupport.has_value() ? msl::autoDevice(inDevices, *inSupport) : msl::autoDevice(inDevices);
+    return inSupport.has_value() ? ggs::autoDevice(inDevices, *inSupport) : ggs::autoDevice(inDevices);
 }
 
-std::optional<std::size_t> resolve(const std::vector<msl::Device>& inDevices, const ComputeDeviceChoice& inChoice)
+std::optional<std::size_t> resolve(const std::vector<ggs::Device>& inDevices, const ComputeDeviceChoice& inChoice)
 {
     if (inChoice.isAuto()) {
         return std::nullopt;
@@ -227,14 +227,14 @@ std::optional<std::size_t> resolve(const std::vector<msl::Device>& inDevices, co
     return std::nullopt;
 }
 
-ComputeDeviceChoice choiceFor(const std::vector<msl::Device>& inDevices, std::size_t inIndex)
+ComputeDeviceChoice choiceFor(const std::vector<ggs::Device>& inDevices, std::size_t inIndex)
 {
     return {.name = inDevices[inIndex].name, .ordinal = ordinalOf(inDevices, inIndex)};
 }
 
-std::string label(const std::vector<msl::Device>& inDevices, std::size_t inIndex)
+std::string label(const std::vector<ggs::Device>& inDevices, std::size_t inIndex)
 {
-    const msl::Device& device = inDevices[inIndex];
+    const ggs::Device& device = inDevices[inIndex];
 
     // Metal names the GPU after the chip, which is also what Apple calls the CPU.
     const std::string name = device.backend == "Metal" ? device.name + " GPU" : device.name;

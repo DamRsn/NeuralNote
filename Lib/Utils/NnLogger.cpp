@@ -8,9 +8,8 @@
 #include <set>
 #include <utility>
 
-#include "dettato/log.hpp"
-#include "muscriptor/device.hpp"
-#include "muscriptor/log.hpp"
+#include "ggml_static/device.hpp"
+#include "ggml_static/log.hpp"
 
 #include "NNFileUtils.h"
 #include "NnGlobalSettings.h"
@@ -67,34 +66,17 @@ juce::String formatLine(NnLogger::Level inLevel, const juce::String& inMessage)
            + levelTag(inLevel) + "] [" + threadTag() + "] " + inMessage;
 }
 
-NnLogger::Level fromMslLevel(msl::LogLevel inLevel)
+NnLogger::Level fromLibraryLevel(ggs::LogLevel inLevel)
 {
     switch (inLevel) {
-        case msl::LogLevel::Error:
+        case ggs::LogLevel::Error:
             return NnLogger::Level::Error;
-        case msl::LogLevel::Warn:
+        case ggs::LogLevel::Warn:
             return NnLogger::Level::Warning;
-        case msl::LogLevel::Debug:
+        case ggs::LogLevel::Debug:
             return NnLogger::Level::Debug;
-        case msl::LogLevel::Off:
-        case msl::LogLevel::Info:
-            break;
-    }
-
-    return NnLogger::Level::Info;
-}
-
-NnLogger::Level fromDttLevel(dtt::LogLevel inLevel)
-{
-    switch (inLevel) {
-        case dtt::LogLevel::Error:
-            return NnLogger::Level::Error;
-        case dtt::LogLevel::Warn:
-            return NnLogger::Level::Warning;
-        case dtt::LogLevel::Debug:
-            return NnLogger::Level::Debug;
-        case dtt::LogLevel::Off:
-        case dtt::LogLevel::Info:
+        case ggs::LogLevel::Off:
+        case ggs::LogLevel::Info:
             break;
     }
 
@@ -132,27 +114,20 @@ void noteMetalSimdWidth(const juce::String& inText)
                     "Metal SIMD-group width " + juce::String(width) + ", first seen in " + pipeline);
 }
 
-void onMslLog(msl::LogLevel inLevel, std::string_view inText)
+/** The model libraries and ggml-static start their lines with their own name; the others are ggml's. */
+void onLibraryLog(ggs::LogLevel inLevel, std::string_view inText)
 {
     const juce::String text =
         juce::String::fromUTF8(inText.data(), static_cast<int>(inText.size())).trimCharactersAtEnd("\r\n");
 
-    if (text.isNotEmpty()) {
-        NnLogger::write(fromMslLevel(inLevel), "msl: " + text);
-        noteMetalSimdWidth(text);
+    if (text.isEmpty()) {
+        return;
     }
-}
 
-/** dettato's lines start with `dettato: `; the others are ggml's, which reach whichever library used ggml last. */
-void onDttLog(dtt::LogLevel inLevel, std::string_view inText)
-{
-    const juce::String text =
-        juce::String::fromUTF8(inText.data(), static_cast<int>(inText.size())).trimCharactersAtEnd("\r\n");
-
-    if (text.isNotEmpty()) {
-        NnLogger::write(fromDttLevel(inLevel), text.startsWith("dettato: ") ? text : "dtt: " + text);
-        noteMetalSimdWidth(text);
-    }
+    const bool has_name =
+        text.startsWith("muscriptor: ") || text.startsWith("dettato: ") || text.startsWith("ggml-static: ");
+    NnLogger::write(fromLibraryLevel(inLevel), has_name ? text : "ggml: " + text);
+    noteMetalSimdWidth(text);
 }
 
 } // namespace
@@ -176,19 +151,14 @@ NnLogger::NnLogger()
 
     _writeSessionHeader();
 
-    // Registered once, at the most verbose level: write() applies the current level, and msl's
+    // Registered once, at the most verbose level: write() applies the current level, and the
     // callback must not be replaced while a model may be loading.
-    msl::setLogCallback(onMslLog, msl::LogLevel::Debug);
-
-    // ggml has one log hook per process, held by the library that took it last: with the same sink behind both,
-    // ggml's lines reach the log whichever of the two that is.
-    dtt::setLogCallback(onDttLog, dtt::LogLevel::Debug);
+    ggs::setLogCallback(onLibraryLog, ggs::LogLevel::Debug);
 }
 
 NnLogger::~NnLogger()
 {
-    msl::setLogCallback({});
-    dtt::setLogCallback({});
+    ggs::setLogCallback({});
 
     if (juce::Logger::getCurrentLogger() == this) {
         juce::Logger::setCurrentLogger(nullptr);
@@ -278,7 +248,7 @@ void NnLogger::_writeSessionHeader()
     const juce::PluginHostType host;
 
     // The first call picks the variant, for the life of the process.
-    const std::string_view cpu_variant = msl::cpuVariant();
+    const std::string_view cpu_variant = ggs::cpuVariant();
 
     juce::String settings = juce::String("log level ") + levelToString(getLevel());
 
