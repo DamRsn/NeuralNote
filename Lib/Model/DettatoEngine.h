@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "dettato/dettato.hpp"
-#include "muscriptor/device.hpp"
 
 #include "MuscriptorEngine.h"
 #include "NnGlobalSettings.h"
@@ -126,17 +125,6 @@ public:
      *         dettato's synth effects and is played as a synth pad.
      */
     static int playableProgram(int inProgram);
-
-    /**
-     * Finds a device of NeuralNote's list, which is muscriptor.cpp's, in dettato.cpp's. The two
-     * libraries list their devices separately, so the same GPU is not at the same index in both:
-     * it is matched on its backend and its name, and among identical GPUs on its place.
-     *
-     * @return The index in inDettatoDevices of inDevices[inIndex], or nullopt if it is not there.
-     */
-    static std::optional<std::size_t> findDevice(const std::vector<msl::Device>& inDevices,
-                                                 std::size_t inIndex,
-                                                 const std::vector<dtt::Device>& inDettatoDevices);
 
 private:
     /** @return Success with mPipeline set, or why not; Failed also sets mLastErrorMessage. */

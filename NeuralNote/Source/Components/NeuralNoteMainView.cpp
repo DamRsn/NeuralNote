@@ -244,7 +244,7 @@ void NeuralNoteMainView::_buildSettingsMenu()
     PopupMenu device_menu;
     String device_menu_name = "Compute device";
 
-    if (const std::vector<msl::Device>* devices = ComputeDevices::tryGet()) {
+    if (const std::vector<ggs::Device>* devices = ComputeDevices::tryGet()) {
         // Against the model a transcription would load. Only devices an earlier load tried are marked.
         std::optional<ComputeDevices::Support> support;
 

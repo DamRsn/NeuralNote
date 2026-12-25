@@ -848,7 +848,7 @@ void testCheckpointsAreDownloadedFromTheirOwnRepo()
           "a file at the root of its repo has no directory in its address");
 }
 
-// DettatoEngine. What it does to the library's result and how it finds its device need no weights.
+// DettatoEngine. What it does to the library's result needs no weights.
 // The transcriptions do, and are skipped without them: run with DETTATO_TEST_MODEL set to the path
 // of dettato-f16.gguf. They run on the CPU, for a minute or two.
 
@@ -998,34 +998,6 @@ void testFoldedProgramsHaveAPresetInTheSoundfont()
     tsf_close(font);
 }
 
-void testDettatoFindsItsDeviceByBackendAndName()
-{
-    // One machine as each library might list it: the same devices, in another order.
-    const std::vector<msl::Device> devices = {{"RTX", "Vulkan", false, 0},
-                                              {"RTX", "Vulkan", false, 0},
-                                              {"Iris", "Vulkan", true, 0},
-                                              {"CPU", "CPU", false, 0}};
-    const std::vector<dtt::Device> dettato_devices = {{"Iris", "Vulkan", true, 0},
-                                                      {"RTX", "Vulkan", false, 0},
-                                                      {"RTX", "Vulkan", false, 0},
-                                                      {"CPU", "CPU", false, 0}};
-
-    const auto find = [&devices](std::size_t inIndex, const std::vector<dtt::Device>& inDettatoDevices) {
-        return DettatoEngine::findDevice(devices, inIndex, inDettatoDevices);
-    };
-    using Index = std::optional<std::size_t>;
-
-    check(find(2, dettato_devices) == Index {0}, "a device is found by its name, not by its index");
-    check(find(0, dettato_devices) == Index {1} && find(1, dettato_devices) == Index {2},
-          "identical devices keep their order");
-    check(find(3, dettato_devices) == Index {3}, "the CPU is found");
-
-    check(find(1, {{"RTX", "Vulkan", false, 0}, {"CPU", "CPU", false, 0}}) == std::nullopt,
-          "a second identical device is not found where there is only one");
-    check(find(0, {{"RTX", "Metal", false, 0}, {"CPU", "CPU", false, 0}}) == std::nullopt,
-          "a device of the same name on another backend is not the same device");
-}
-
 /** @return Whatever DETTATO_TEST_MODEL names, or nothing when it is unset. */
 std::optional<File> getDettatoTestModel()
 {
@@ -1040,7 +1012,7 @@ std::optional<File> getDettatoTestModel()
 
 ComputeDeviceChoice getCpuChoice()
 {
-    const std::vector<msl::Device>& devices = ComputeDevices::get();
+    const std::vector<ggs::Device>& devices = ComputeDevices::get();
 
     // The CPU is always last.
     return ComputeDevices::choiceFor(devices, devices.size() - 1);
@@ -1289,7 +1261,6 @@ int main()
     testDettatoProgramsFoldOntoGroupPrograms();
     testDettatoProgramsFoldAsTheReferenceGroupsThem();
     testFoldedProgramsHaveAPresetInTheSoundfont();
-    testDettatoFindsItsDeviceByBackendAndName();
     testDettatoFailsWithoutItsCheckpoint();
 
     if (const std::optional<File> model = getDettatoTestModel()) {

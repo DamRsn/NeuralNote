@@ -132,11 +132,11 @@ Requirements:
 - [CMake](https://cmake.org/)
 - A C++23 compiler, such as Clang, MSVC or GCC. Only Clang has been tested so far, on macOS, Windows and Linux.
 - Python 3 (used at configure time to fetch and build the synth's soundfont)
-- Internet access on the first configure. `muscriptor.cpp` fetches [ggml](https://github.com/ggml-org/ggml), and the
+- Internet access on the first configure. `ggml-static` fetches [ggml](https://github.com/ggml-org/ggml), and the
   soundfont's two sources (~55 MB) are downloaded.
 
 **macOS** needs Xcode's Metal toolchain, which compiles the GPU shaders at build time:
-`xcodebuild -downloadComponent MetalToolchain`. Configuring with `-DMUSCRIPTOR_METAL_PRECOMPILED=OFF` builds without it
+`xcodebuild -downloadComponent MetalToolchain`. Configuring with `-DGGS_METAL_PRECOMPILED=OFF` builds without it
 instead, and the shaders then compile when NeuralNote's window first opens in each app or DAW, and again after a macOS
 update, which takes about 20 seconds.
 
@@ -234,7 +234,8 @@ Their full license notices are in [`Installers/license.txt`](Installers/license.
 - [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) (MIT license, bundled with JUCE)
 - ASIO SDK headers (Steinberg ASIO license, bundled with JUCE, Windows only)
 - [muscriptor.cpp](https://github.com/DamRsn/muscriptor.cpp) (MIT license)
-- [ggml](https://github.com/ggml-org/ggml) (MIT license, fetched by muscriptor.cpp)
+- [ggml-static](https://github.com/DamRsn/ggml-static) (MIT license)
+- [ggml](https://github.com/ggml-org/ggml) (MIT license, fetched by ggml-static)
 - [PFFFT](https://bitbucket.org/jpommier/pffft) (BSD-style license, bundled in muscriptor.cpp)
 - [MuScriptor](https://github.com/muscriptor/muscriptor) model weights (CC BY-NC 4.0, see above)
 - [dettato.cpp](https://github.com/hidude562/dettato.cpp) (Apache-2.0 license)
