@@ -9,6 +9,7 @@
 
 #include "MuscriptorEngine.h"
 #include "NnFlatButton.h"
+#include "NnReadout.h"
 
 class NeuralNoteAudioProcessor;
 
@@ -20,7 +21,7 @@ class NeuralNoteAudioProcessor;
  * Lives in the status bar and is never modal -- the roll fills in as the run goes, so nothing may
  * cover it.
  */
-class TranscriptionProgress : public juce::Component
+class TranscriptionProgress : public NnReadout
 {
 public:
     explicit TranscriptionProgress(NeuralNoteAudioProcessor& inProcessor);
@@ -32,6 +33,11 @@ public:
 
     void paint(juce::Graphics& g) override;
 
+    juce::String getReadout() const override;
+
+    /** A progress bar rather than plain text. */
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
 private:
     /** Polls the engine's progress; only repaints when the phase, the percentage or the pulse moved. */
     void _onVBlankCallback();
@@ -41,7 +47,7 @@ private:
 
     NeuralNoteAudioProcessor& mProcessor;
 
-    NnFlatButton mPauseResumeButton {"PauseResumeTranscription"};
+    NnFlatButton mPauseResumeButton {"Pause transcription"};
 
     juce::VBlankAttachment mVBlankAttachment;
 

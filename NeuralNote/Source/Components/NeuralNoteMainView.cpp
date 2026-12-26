@@ -27,6 +27,7 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
     , mSidebar(processor)
     , mVisualizationPanel(&processor)
     , mInstrumentMenu(processor)
+    , mActivityAnnouncer(processor, *this)
 {
     mProcessor.addListenerToStateValueTree(this);
     jassert(mProcessor.getValueTree().hasProperty(NnId::PlayheadCenteredId));
@@ -75,7 +76,9 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
 
     _updateTooltipVisibility();
 
+    setTitle("NeuralNote");
     setWantsKeyboardFocus(true);
+    addMouseListener(this, true);
 
     updateEnablements();
 
@@ -121,11 +124,6 @@ void NeuralNoteMainView::_setInstrumentMenuOpen(bool inIsOpen)
         // Above the update notification, which is added after it and would otherwise sit on top.
         mInstrumentMenu.toFront(false);
     }
-
-    if (!inIsOpen) {
-        // The transport shortcuts live here, and the menu took the focus to hear Escape.
-        grabKeyboardFocus();
-    }
 }
 
 void NeuralNoteMainView::paint(Graphics& g)
@@ -139,6 +137,8 @@ void NeuralNoteMainView::timerCallback()
 
     // The model panel changes what the button shows -- its cross, its selection -- without telling it.
     mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
+
+    mActivityAnnouncer.update();
 
     const State processor_state = mProcessor.getState();
 
@@ -168,7 +168,8 @@ bool NeuralNoteMainView::keyPressed(const KeyPress& key)
         return true;
     }
 
-    if (key == KeyPress::spaceKey) {
+    // Space presses a button that has the focus; P always reaches this.
+    if (key == KeyPress::spaceKey || key == KeyPress('p', juce::ModifierKeys::noModifiers, 0)) {
         mTopBar.getPlayPauseButton().triggerClick();
         return true;
     }
@@ -198,7 +199,43 @@ bool NeuralNoteMainView::keyPressed(const KeyPress& key)
         return true;
     }
 
+    // Ctrl on Windows and Linux, Cmd on macOS, where Ctrl + arrows switch desktops.
+    const ModifierKeys modifiers = key.getModifiers();
+
+    if (modifiers.isCommandDown() && !modifiers.isAltDown()
+        && (key.isKeyCode(KeyPress::leftKey) || key.isKeyCode(KeyPress::rightKey))) {
+        const double seconds = modifiers.isShiftDown() ? 5.0 : 1.0;
+        _seekBy(key.isKeyCode(KeyPress::leftKey) ? -seconds : seconds);
+        return true;
+    }
+
+    if (key == KeyPress::escapeKey && mVisualizationPanel.isModelPanelVisible()) {
+        mVisualizationPanel.setModelPanelOpen(false);
+        return true;
+    }
+
     return false;
+}
+
+void NeuralNoteMainView::mouseDown(const MouseEvent& e)
+{
+    nn::accessibility::focusFromClick(e.eventComponent);
+}
+
+void NeuralNoteMainView::_seekBy(double inSeconds)
+{
+    if (!mProcessor.canPlay()) {
+        return;
+    }
+
+    // The player refuses the very end of the audio.
+    const double last_position = std::max(0.0, mProcessor.getSourceAudioManager()->getAudioSampleDuration() - 0.01);
+
+    Player* player = mProcessor.getPlayer();
+    const double position = std::clamp(player->getPlayheadPositionSeconds() + inSeconds, 0.0, last_position);
+
+    player->setPlayheadPositionSeconds(position);
+    nn::accessibility::announce(*this, TimeDisplay::formatTime(position));
 }
 
 void NeuralNoteMainView::updateEnablements()

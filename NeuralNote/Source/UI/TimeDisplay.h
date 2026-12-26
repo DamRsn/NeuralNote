@@ -7,6 +7,8 @@
 
 #include <JuceHeader.h>
 
+#include "NnReadout.h"
+
 class NeuralNoteAudioProcessor;
 
 /**
@@ -16,21 +18,24 @@ class NeuralNoteAudioProcessor;
  * actually change -- at hundredths that is roughly every other frame, and it keeps a stopped
  * transport from repainting at all.
  */
-class TimeDisplay : public juce::Component
+class TimeDisplay : public NnReadout
 {
 public:
     explicit TimeDisplay(NeuralNoteAudioProcessor* inProcessor);
 
     void paint(juce::Graphics& g) override;
 
+    juce::String getReadout() const override;
+
     /** @return The width the display needs for its text. Fixed: the font is monospaced
         and the format has no variable-width part, so it does not depend on the current time. */
     static int getIdealWidth();
 
+    /** @return inSeconds as `mm:ss.dd`. */
+    static juce::String formatTime(double inSeconds);
+
 private:
     void _onVBlankCallback();
-
-    static juce::String _format(double inSeconds);
 
     NeuralNoteAudioProcessor* mProcessor;
 

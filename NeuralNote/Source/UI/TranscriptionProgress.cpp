@@ -43,6 +43,32 @@ float pulseAt(double inMilliseconds)
 
     return std::round((PULSE_MIN + (1.0f - PULSE_MIN) * eased) * 100.0f) / 100.0f;
 }
+
+class ProgressValue : public juce::AccessibilityValueInterface
+{
+public:
+    ProgressValue(const NnReadout& inReadout, const int& inPercent)
+        : mReadout(inReadout)
+        , mPercent(inPercent)
+    {
+    }
+
+    bool isReadOnly() const override { return true; }
+
+    double getCurrentValue() const override { return std::max(0, mPercent); }
+
+    juce::String getCurrentValueAsString() const override { return mReadout.getReadout(); }
+
+    void setValue(double) override {}
+
+    void setValueAsString(const juce::String&) override {}
+
+    AccessibleValueRange getRange() const override { return {{0.0, 100.0}, 1.0}; }
+
+private:
+    const NnReadout& mReadout;
+    const int& mPercent;
+};
 } // namespace
 
 TranscriptionProgress::TranscriptionProgress(NeuralNoteAudioProcessor& inProcessor)
@@ -50,7 +76,6 @@ TranscriptionProgress::TranscriptionProgress(NeuralNoteAudioProcessor& inProcess
     , mVBlankAttachment(this, [this]() { _onVBlankCallback(); })
 {
     mPauseResumeButton.setCornerRadius(4.0f);
-    mPauseResumeButton.setWantsKeyboardFocus(false);
     _updateButton(false, true);
 
     // Not guarded on mIsCancelling: pausing is idempotent, and a button that stops responding to
@@ -68,6 +93,33 @@ TranscriptionProgress::TranscriptionProgress(NeuralNoteAudioProcessor& inProcess
     };
 
     addAndMakeVisible(mPauseResumeButton);
+
+    setTitle("Transcription progress");
+}
+
+juce::String TranscriptionProgress::getReadout() const
+{
+    const bool loading = mDisplayedPhase == MuscriptorEngine::Phase::LoadingModel;
+
+    juce::String readout = mIsCancelling ? "Cancelling"
+                           : mIsPaused   ? "Paused"
+                           : loading     ? "Loading model"
+                                         : "Transcribing";
+
+    if (mDisplayedPercent >= 0) {
+        readout << ", " << mDisplayedPercent << "%";
+    }
+
+    return readout;
+}
+
+std::unique_ptr<juce::AccessibilityHandler> TranscriptionProgress::createAccessibilityHandler()
+{
+    return std::make_unique<juce::AccessibilityHandler>(
+        *this,
+        juce::AccessibilityRole::progressBar,
+        juce::AccessibilityActions {},
+        juce::AccessibilityHandler::Interfaces {std::make_unique<ProgressValue>(*this, mDisplayedPercent)});
 }
 
 void TranscriptionProgress::_updateButton(bool inIsPaused, bool inCanPause)
@@ -76,6 +128,7 @@ void TranscriptionProgress::_updateButton(bool inIsPaused, bool inCanPause)
         mPauseResumeButton.setIcon(
             nn::icons::crossStroked, NnFlatButton::IconStyle::stroked, nn::metrics::cancelGlyphSize);
         mPauseResumeButton.setTooltip(NeuralNoteTooltips::stop_transcription);
+        mPauseResumeButton.setTitle("Stop transcription");
         return;
     }
 
@@ -84,6 +137,7 @@ void TranscriptionProgress::_updateButton(bool inIsPaused, bool inCanPause)
                                static_cast<float>(nn::metrics::pauseResumeGlyphSize));
     mPauseResumeButton.setTooltip(inIsPaused ? NeuralNoteTooltips::resume_transcription
                                              : NeuralNoteTooltips::pause_transcription);
+    mPauseResumeButton.setTitle(inIsPaused ? "Resume transcription" : "Pause transcription");
 }
 
 int TranscriptionProgress::getIdealWidth()
@@ -194,6 +248,8 @@ void TranscriptionProgress::_onVBlankCallback()
         return;
     }
 
+    const juce::String previous_readout = getReadout();
+
     mIsPaused = is_paused;
     mCanPause = can_pause;
     mIsCancelling = is_cancelling;
@@ -201,4 +257,10 @@ void TranscriptionProgress::_onVBlankCallback()
     mDisplayedPercent = percent;
     mPulse = pulse;
     repaint();
+
+    if (getReadout() != previous_readout) {
+        if (auto* handler = getAccessibilityHandler()) {
+            handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
+        }
+    }
 }

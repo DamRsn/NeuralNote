@@ -98,7 +98,6 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     auto add_transport = [this](NnFlatButton& button, const juce::String& tooltip) {
         button.setColour(NnFlatButton::backgroundColourId, juce::Colours::transparentBlack);
         button.setTooltip(tooltip);
-        button.setWantsKeyboardFocus(false);
         addAndMakeVisible(button);
     };
 
@@ -169,7 +168,6 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     mModelButton.setColour(NnFlatButton::textColourId, nn::colours::textButton);
     mModelButton.setColour(NnFlatButton::textOnColourId, nn::colours::accentText);
     mModelButton.setTooltip(NeuralNoteTooltips::model);
-    mModelButton.setWantsKeyboardFocus(false);
     addAndMakeVisible(mModelButton);
     syncModelButton(false);
 
@@ -183,6 +181,7 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     mMasterGainSlider.setColour(NnFlatSlider::trackColourId, nn::colours::faderTrackTop);
     mMasterGainSlider.setColour(NnFlatSlider::fillColourId, nn::colours::volumeFill);
     mMasterGainSlider.setTooltip("Output level");
+    mMasterGainSlider.setKeyStep(0.5);
     // The pill paints the dB readout, so it has to repaint with the fader.
     mMasterGainSlider.onValueChange = [this] { repaint(); };
     mMasterGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -192,6 +191,7 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     mMuteButton.setClickingTogglesState(true);
     mMuteButton.setIcon(nn::icons::speakerMuted, NnFlatButton::IconStyle::filled, 14.0f);
     mMuteButton.setLabel("MUTE", nn::fonts::sectionHeader(), 0.09f);
+    mMuteButton.setTitle("Mute input");
     mMuteButton.setPadding(11, 11, 7);
     mMuteButton.setColour(NnFlatButton::backgroundColourId, nn::colours::bgControl);
     mMuteButton.setColour(NnFlatButton::backgroundOnColourId, nn::colours::muteFill());
@@ -200,7 +200,6 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     mMuteButton.setColour(NnFlatButton::textColourId, nn::colours::textIcon);
     mMuteButton.setColour(NnFlatButton::textOnColourId, nn::colours::warn);
     mMuteButton.setTooltip(NeuralNoteTooltips::mute);
-    mMuteButton.setWantsKeyboardFocus(false);
     mMuteAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         mProcessor.getAPVTS(), ParameterHelpers::getIdStr(ParameterHelpers::MuteId), mMuteButton);
     addAndMakeVisible(mMuteButton);
@@ -209,7 +208,6 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     mSettingsButton.setColour(NnFlatButton::backgroundColourId, nn::colours::bgControl);
     mSettingsButton.setColour(NnFlatButton::iconColourId, nn::colours::textIcon);
     mSettingsButton.setTooltip(NeuralNoteTooltips::settings);
-    mSettingsButton.setWantsKeyboardFocus(false);
     addAndMakeVisible(mSettingsButton);
 
     updateEnablements();
@@ -430,6 +428,8 @@ void TopBar::syncModelButton(bool inModelPanelVisible)
         mModelButtonLabel = label;
         // The mute button's type, so the two labelled buttons of this bar read as a pair.
         mModelButton.setLabel(label, nn::fonts::sectionHeader(), MODEL_LABEL_TRACKING);
+        // The label is in capitals, which screen readers may spell out.
+        mModelButton.setTitle("Model: " + juce::String(in_use.has_value() ? modelSizeToDisplayName(*in_use) : "None"));
     }
 
     if (mModelButton.getToggleState() != inModelPanelVisible) {

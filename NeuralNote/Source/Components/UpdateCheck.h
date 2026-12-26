@@ -50,8 +50,8 @@ private:
     juce::Rectangle<int> mPanel;
     juce::Rectangle<int> mTextArea;
 
-    NnFlatButton mSeeUpdateButton {"SeeUpdate"};
-    NnFlatButton mDismissButton {"DismissUpdateNotification"};
+    NnFlatButton mSeeUpdateButton {"See update"};
+    NnFlatButton mDismissButton {"Dismiss update notification"};
 
     juce::Time mHideTime;
 

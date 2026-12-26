@@ -23,14 +23,14 @@ constexpr int SHADOW_DROP = 14;
 } // namespace
 
 InstrumentMenu::InstrumentMenu(NeuralNoteAudioProcessor& inProcessor)
-    : mRowList(inProcessor, mEntries)
+    : mProcessor(inProcessor)
 {
     // Nothing is selected by default and that means the model chooses, which is worth naming rather
     // than leaving as the state you get by unticking everything.
-    mEntries.push_back({"Automatic (any instrument)", std::nullopt});
+    _addRow("Automatic (any instrument)", std::nullopt);
 
     for (const msl::InstrumentGroup group: msl::allInstrumentGroups()) {
-        mEntries.push_back({instrumentDisplayForGroup(group).name, group});
+        _addRow(instrumentDisplayForGroup(group).name, group);
     }
 
     mViewport.setViewedComponent(&mRowList, false);
@@ -41,9 +41,16 @@ InstrumentMenu::InstrumentMenu(NeuralNoteAudioProcessor& inProcessor)
     scrollbar.setColour(juce::ScrollBar::thumbColourId, nn::colours::scrollbarThumb);
     scrollbar.setColour(juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
 
+    mViewport.setWantsKeyboardFocus(false);
     addAndMakeVisible(mViewport);
 
+    setTitle("Add instrument");
+
+    // Taken on opening, so that Escape reaches this.
     setWantsKeyboardFocus(true);
+
+    // Keeps Tab inside while the scrim covers everything else.
+    setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 }
 
 void InstrumentMenu::setPanelAnchor(juce::Point<int> inTopRight)
@@ -54,7 +61,7 @@ void InstrumentMenu::setPanelAnchor(juce::Point<int> inTopRight)
 
 juce::Rectangle<int> InstrumentMenu::_panelBounds() const
 {
-    const int list_height = juce::jmin(nn::metrics::menuListMaxHeight, mRowList.getIdealHeight());
+    const int list_height = juce::jmin(nn::metrics::menuListMaxHeight, _listHeight());
     const int height = nn::metrics::menuHeaderHeight + list_height + nn::metrics::menuFooterHeight;
 
     return {mAnchor.x - nn::metrics::menuWidth, mAnchor.y, nn::metrics::menuWidth, height};
@@ -67,7 +74,14 @@ void InstrumentMenu::resized()
     panel.removeFromBottom(nn::metrics::menuFooterHeight);
 
     mViewport.setBounds(panel);
-    mRowList.setSize(mViewport.getMaximumVisibleWidth(), mRowList.getIdealHeight());
+    mRowList.setSize(mViewport.getMaximumVisibleWidth(), _listHeight());
+
+    int y = nn::metrics::menuListPadY;
+
+    for (const auto& row: mRows) {
+        row->setBounds(0, y, mRowList.getWidth(), nn::metrics::menuRowHeight);
+        y += nn::metrics::menuRowHeight;
+    }
 }
 
 void InstrumentMenu::paint(juce::Graphics& g)
@@ -144,105 +158,76 @@ bool InstrumentMenu::keyPressed(const juce::KeyPress& inKey)
 
 void InstrumentMenu::visibilityChanged()
 {
-    if (isVisible()) {
-        // Taken so Escape reaches this rather than the main view's transport shortcuts. The main
-        // view takes it back when the menu closes.
-        grabKeyboardFocus();
-    }
+    _updateTicks();
 }
 
-InstrumentMenu::RowList::RowList(NeuralNoteAudioProcessor& inProcessor, const std::vector<Entry>& inEntries)
-    : mProcessor(inProcessor)
-    , mEntries(inEntries)
+juce::Component* InstrumentMenu::getInitialFocus()
 {
+    const auto ticked =
+        std::find_if(mRows.begin(), mRows.end(), [](const auto& inRow) { return inRow->getToggleState(); });
+
+    return ticked != mRows.end() ? ticked->get() : mRows.front().get();
 }
 
-int InstrumentMenu::RowList::getIdealHeight() const
+void InstrumentMenu::_addRow(const juce::String& inName, std::optional<msl::InstrumentGroup> inGroup)
 {
-    return static_cast<int>(mEntries.size()) * nn::metrics::menuRowHeight + 2 * nn::metrics::menuListPadY;
+    auto row = std::make_unique<Row>(inName, inGroup);
+
+    row->onClick = [this, inGroup] {
+        juce::ValueTree& state = mProcessor.getValueTree();
+
+        if (inGroup.has_value()) {
+            InstrumentSelection::toggle(state, *inGroup);
+        } else {
+            InstrumentSelection::clear(state);
+        }
+
+        _updateTicks();
+    };
+
+    mRowList.addAndMakeVisible(*row);
+    mRows.push_back(std::move(row));
 }
 
-int InstrumentMenu::RowList::_rowAt(juce::Point<int> inPosition) const
-{
-    // Guarded rather than left to the division: negative offsets truncate toward zero, which would
-    // put the top padding on the first row.
-    if (inPosition.y < nn::metrics::menuListPadY) {
-        return -1;
-    }
-
-    const int row = (inPosition.y - nn::metrics::menuListPadY) / nn::metrics::menuRowHeight;
-
-    return juce::isPositiveAndBelow(row, static_cast<int>(mEntries.size())) ? row : -1;
-}
-
-void InstrumentMenu::RowList::paint(juce::Graphics& g)
+void InstrumentMenu::_updateTicks()
 {
     const std::vector<msl::InstrumentGroup> selected = InstrumentSelection::get(mProcessor.getValueTree());
 
-    int y = nn::metrics::menuListPadY;
-
-    for (int i = 0; i < static_cast<int>(mEntries.size()); i++) {
-        const Entry& entry = mEntries[static_cast<std::size_t>(i)];
-
-        const bool ticked = entry.group.has_value()
-                                ? std::find(selected.begin(), selected.end(), *entry.group) != selected.end()
+    for (const auto& row: mRows) {
+        const bool ticked = row->group.has_value()
+                                ? std::find(selected.begin(), selected.end(), *row->group) != selected.end()
                                 : selected.empty();
 
-        auto row = juce::Rectangle<int>(0, y, getWidth(), nn::metrics::menuRowHeight);
-        y += nn::metrics::menuRowHeight;
-
-        if (i == mHoveredRow) {
-            g.setColour(nn::colours::popupRowHover);
-            g.fillRect(row);
-        }
-
-        row = row.reduced(nn::metrics::menuPadX, 0);
-
-        nn::drawCheckbox(g, row.removeFromRight(nn::metrics::checkboxSize), ticked);
-
-        g.setColour(ticked ? nn::colours::popupItemTicked : nn::colours::popupItem);
-        g.setFont(ticked ? nn::fonts::menuItemTicked() : nn::fonts::menuItem());
-        g.drawText(entry.name, row.withTrimmedRight(nn::metrics::menuPadX), juce::Justification::centredLeft, true);
+        row->setToggleState(ticked, juce::dontSendNotification);
     }
 }
 
-void InstrumentMenu::RowList::mouseMove(const juce::MouseEvent& inEvent)
+int InstrumentMenu::_listHeight() const
 {
-    const int row = _rowAt(inEvent.getPosition());
-
-    if (row != mHoveredRow) {
-        mHoveredRow = row;
-        repaint();
-    }
+    return static_cast<int>(mRows.size()) * nn::metrics::menuRowHeight + 2 * nn::metrics::menuListPadY;
 }
 
-void InstrumentMenu::RowList::mouseExit(const juce::MouseEvent& inEvent)
+InstrumentMenu::Row::Row(const juce::String& inName, std::optional<msl::InstrumentGroup> inGroup)
+    : NnListRow(inName, Selection::multiple)
+    , group(inGroup)
 {
-    juce::ignoreUnused(inEvent);
-
-    if (mHoveredRow != -1) {
-        mHoveredRow = -1;
-        repaint();
-    }
 }
 
-void InstrumentMenu::RowList::mouseDown(const juce::MouseEvent& inEvent)
+void InstrumentMenu::Row::paintButton(juce::Graphics& g, bool inIsHighlighted, bool inIsDown)
 {
-    const int row = _rowAt(inEvent.getPosition());
+    juce::ignoreUnused(inIsDown);
 
-    if (row < 0) {
-        return;
+    const bool ticked = getToggleState();
+
+    if (inIsHighlighted) {
+        g.fillAll(nn::colours::popupRowHover);
     }
 
-    juce::ValueTree& state = mProcessor.getValueTree();
-    const std::optional<msl::InstrumentGroup> group = mEntries[static_cast<std::size_t>(row)].group;
+    auto row = getLocalBounds().reduced(nn::metrics::menuPadX, 0);
 
-    if (group.has_value()) {
-        InstrumentSelection::toggle(state, *group);
-    } else {
-        InstrumentSelection::clear(state);
-    }
+    nn::drawCheckbox(g, row.removeFromRight(nn::metrics::checkboxSize), ticked);
 
-    // The menu stays open, so the row that was just ticked has to redraw itself here.
-    repaint();
+    g.setColour(ticked ? nn::colours::popupItemTicked : nn::colours::popupItem);
+    g.setFont(ticked ? nn::fonts::menuItemTicked() : nn::fonts::menuItem());
+    g.drawText(getName(), row.withTrimmedRight(nn::metrics::menuPadX), juce::Justification::centredLeft, true);
 }

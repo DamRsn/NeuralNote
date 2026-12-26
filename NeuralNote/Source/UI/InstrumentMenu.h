@@ -10,6 +10,8 @@
 
 #include <JuceHeader.h>
 
+#include "NnListRow.h"
+#include "NnPanel.h"
 #include "muscriptor/note.hpp"
 
 class NeuralNoteAudioProcessor;
@@ -23,7 +25,7 @@ class NeuralNoteAudioProcessor;
  *
  * It covers the whole editor: everything outside the panel is the scrim that closes it.
  */
-class InstrumentMenu : public juce::Component
+class InstrumentMenu : public NnPanel
 {
 public:
     explicit InstrumentMenu(NeuralNoteAudioProcessor& inProcessor);
@@ -46,42 +48,35 @@ public:
 
 private:
     /** One offer in the list. No group means "Automatic", which is the empty selection. */
-    struct Entry {
-        juce::String name;
-        std::optional<msl::InstrumentGroup> group;
-    };
-
-    /** The rows themselves, sized to their content so the viewport can scroll them. */
-    class RowList : public juce::Component
+    class Row : public NnListRow
     {
     public:
-        RowList(NeuralNoteAudioProcessor& inProcessor, const std::vector<Entry>& inEntries);
+        Row(const juce::String& inName, std::optional<msl::InstrumentGroup> inGroup);
 
-        int getIdealHeight() const;
+        void paintButton(juce::Graphics& g, bool inIsHighlighted, bool inIsDown) override;
 
-        void paint(juce::Graphics& g) override;
-
-        void mouseMove(const juce::MouseEvent& inEvent) override;
-
-        void mouseExit(const juce::MouseEvent& inEvent) override;
-
-        void mouseDown(const juce::MouseEvent& inEvent) override;
-
-    private:
-        int _rowAt(juce::Point<int> inPosition) const;
-
-        NeuralNoteAudioProcessor& mProcessor;
-        const std::vector<Entry>& mEntries;
-
-        int mHoveredRow = -1;
+        const std::optional<msl::InstrumentGroup> group;
     };
+
+    /** The first ticked row. */
+    juce::Component* getInitialFocus() override;
+
+    void _addRow(const juce::String& inName, std::optional<msl::InstrumentGroup> inGroup);
+
+    /** Brings the ticks in line with the stored selection. */
+    void _updateTicks();
+
+    int _listHeight() const;
 
     juce::Rectangle<int> _panelBounds() const;
 
-    std::vector<Entry> mEntries;
+    NeuralNoteAudioProcessor& mProcessor;
 
+    std::vector<std::unique_ptr<Row>> mRows;
+
+    // Holds the rows, at their full height, for the viewport to scroll.
+    juce::Component mRowList;
     juce::Viewport mViewport;
-    RowList mRowList;
 
     juce::Point<int> mAnchor;
 

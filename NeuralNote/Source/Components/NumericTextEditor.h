@@ -5,6 +5,7 @@
 #ifndef NUMERICTEXTEDITOR_H
 #define NUMERICTEXTEDITOR_H
 
+#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnLook.h"
 #include "PluginProcessor.h"
@@ -44,8 +45,8 @@ public:
         setClicksOutsideDismissVirtualKeyboard(true);
         setSelectAllWhenFocused(true);
         setTextToShowWhenEmpty(numberToStr(inDefaultValue), nn::colours::textDim);
-        onReturnKey = [this] { giveAwayKeyboardFocus(); };
-        onEscapeKey = [this] { giveAwayKeyboardFocus(); };
+        onReturnKey = [this] { _leaveField(); };
+        onEscapeKey = [this] { _leaveField(); };
 
         onTextChange = [this, inPropIdentifier, inValidator]() {
             auto text = getText();
@@ -83,8 +84,27 @@ public:
 
     void focusGained(FocusChangeType cause) override
     {
-        ignoreUnused(cause);
+        TextEditor::focusGained(cause);
+
+        mReachedByTab = cause == focusChangedByTabKey;
         Desktop::getInstance().addGlobalMouseListener(this);
+    }
+
+    void paintOverChildren(Graphics& g) override
+    {
+        TextEditor::paintOverChildren(g);
+
+        if (mReachedByTab) {
+            nn::drawFocusRing(g, *this, static_cast<float>(nn::metrics::controlCorner));
+        }
+    }
+
+    void enablementChanged() override
+    {
+        TextEditor::enablementChanged();
+
+        // JUCE picks the role, editable or static text, when it creates the handler.
+        invalidateAccessibilityHandler();
     }
 
     static T strToNumber(const String& text)
@@ -136,9 +156,21 @@ public:
     }
 
 private:
+    /** On to the next control when Tab led here, else back to where the shortcuts work. */
+    void _leaveField()
+    {
+        if (mReachedByTab) {
+            moveKeyboardFocusToSibling(true);
+        } else {
+            nn::accessibility::focusFromClick(getParentComponent());
+        }
+    }
+
     NeuralNoteAudioProcessor* mProcessor;
 
     const Identifier mIdentifier;
+
+    bool mReachedByTab = false;
 };
 
 #endif //NUMERICTEXTEDITOR_H

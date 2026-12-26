@@ -12,6 +12,7 @@
 #include "ModelDownloadPanel.h"
 #include "NnFlatButton.h"
 #include "NnToolbar.h"
+#include "NnViewport.h"
 #include "PluginProcessor.h"
 #include "StatusBar.h"
 #include "TimelineGutter.h"
@@ -91,7 +92,7 @@ private:
     NnToolbar mToolbar;
     TimelineGutter mGutter;
     Keyboard mKeyboard;
-    Viewport mAudioMidiViewport;
+    NnViewport mAudioMidiViewport;
     CombinedAudioMidiRegion mCombinedAudioMidiRegion;
     StatusBar mStatusBar;
 

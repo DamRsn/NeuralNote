@@ -27,6 +27,13 @@ Keyboard::Keyboard()
     // turned off: setScrollButtonsVisible(false) also pins the view to the bottom of the range,
     // which would take the scrolling with it.
     setScrollButtonWidth(1);
+
+    // Only a picture of the piano roll's rows, whose scroll arrows would be nameless Tab stops.
+    setAccessible(false);
+
+    for (auto* child: getChildren()) {
+        child->setWantsKeyboardFocus(false);
+    }
 }
 
 void Keyboard::setDisplayedRange(const PianoRollRange::DisplayRange& inRange)

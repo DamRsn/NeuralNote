@@ -7,7 +7,9 @@
 
 #include <JuceHeader.h>
 
+#include "ActivityAnnouncer.h"
 #include "InstrumentMenu.h"
+#include "NnAccessibility.h"
 #include "NnId.h"
 #include "PluginProcessor.h"
 #include "Sidebar.h"
@@ -16,7 +18,7 @@
 #include "VisualizationPanel.h"
 
 class NeuralNoteMainView
-    : public Component
+    : public nn::accessibility::Group<Component>
     , public Timer
     , public ValueTree::Listener
 {
@@ -41,6 +43,9 @@ public:
 
     bool keyPressed(const KeyPress& key) override;
 
+    /** Also hears the clicks on everything in the view, to settle where they put the keyboard focus. */
+    void mouseDown(const MouseEvent& e) override;
+
 private:
     void updateEnablements();
 
@@ -56,6 +61,9 @@ private:
 
     /** Shows or hides the instrument picker, and lights the "+" to match. */
     void _setInstrumentMenuOpen(bool inIsOpen);
+
+    /** Moves the playhead, stopping at either end of the audio. */
+    void _seekBy(double inSeconds);
 
     NeuralNoteAudioProcessor& mProcessor;
 
@@ -79,6 +87,8 @@ private:
     std::vector<std::pair<int, std::function<bool()>>> mSettingsMenuItemsShouldBeEnabled;
 
     std::unique_ptr<UpdateCheck> mUpdateCheck;
+
+    ActivityAnnouncer mActivityAnnouncer;
 };
 
 #endif // PluginMainView_h

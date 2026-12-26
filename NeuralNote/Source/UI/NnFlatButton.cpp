@@ -7,8 +7,10 @@
 #include "NnIcons.h"
 
 NnFlatButton::NnFlatButton(const juce::String& inName)
-    : juce::Button(inName)
+    : NnButton(inName)
 {
+    setCornerRadius(static_cast<float>(nn::metrics::controlCorner));
+
     setColour(backgroundColourId, juce::Colours::transparentBlack);
     setColour(backgroundOnColourId, nn::colours::bgControlActive);
     setColour(iconColourId, nn::colours::textIcon);
@@ -40,12 +42,7 @@ void NnFlatButton::setLabel(const juce::String& inText, juce::Font inFont, float
     mLabel = inText;
     mLabelFont = std::move(inFont);
     mLabelTracking = inTrackingEm;
-    repaint();
-}
-
-void NnFlatButton::setCornerRadius(float inRadius)
-{
-    mCornerRadius = inRadius;
+    setButtonText(inText);
     repaint();
 }
 
@@ -77,6 +74,7 @@ int NnFlatButton::getIdealWidth() const
 
 void NnFlatButton::enablementChanged()
 {
+    NnButton::enablementChanged();
     setMouseCursor(isEnabled() ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     repaint();
 }
@@ -96,14 +94,14 @@ void NnFlatButton::paintButton(juce::Graphics& g, bool inIsHighlighted, bool inI
 
     if (!background.isTransparent()) {
         g.setColour(background.withMultipliedAlpha(alpha));
-        g.fillRoundedRectangle(bounds, mCornerRadius);
+        g.fillRoundedRectangle(bounds, getCornerRadius());
     }
 
     const juce::Colour outline = state.isOn ? findColour(outlineOnColourId) : findColour(outlineColourId);
 
     if (!outline.isTransparent()) {
         g.setColour(outline.withMultipliedAlpha(alpha));
-        g.drawRoundedRectangle(bounds.reduced(0.5f), mCornerRadius, 1.0f);
+        g.drawRoundedRectangle(bounds.reduced(0.5f), getCornerRadius(), 1.0f);
     }
 
     // The icon and the label share one row, centred as a unit, so an icon-only button and an

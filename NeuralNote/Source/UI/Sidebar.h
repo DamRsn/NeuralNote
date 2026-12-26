@@ -14,6 +14,7 @@
 #include "InstrumentStrip.h"
 #include "NnFlatButton.h"
 #include "NnLevelMeter.h"
+#include "NnViewport.h"
 
 class NeuralNoteAudioProcessor;
 
@@ -88,10 +89,10 @@ private:
 
     NeuralNoteAudioProcessor& mProcessor;
 
-    juce::Viewport mViewport;
+    NnViewport mViewport;
     StripList mStripList;
 
-    NnFlatButton mAddButton {"+"};
+    NnFlatButton mAddButton {"Add instruments"};
     NnLevelMeter mMasterMeter {nn::metrics::masterMeterSegs, nn::metrics::masterMeterGap};
 
     juce::Rectangle<int> mHeaderBounds;

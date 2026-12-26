@@ -64,6 +64,7 @@ inline const juce::Colour accent = rgb(0x6e9bff);
 inline const juce::Colour accentText = rgb(0xa8c2ff);
 inline const juce::Colour warn = rgb(0xf2a33c); // mute, clip, hot meter segments
 inline const juce::Colour rec = rgb(0xff6b8a);
+inline const juce::Colour focusRing = textBright;
 inline const juce::Colour recIdle = rec.withMultipliedBrightness(0.48f);
 
 /** An active top bar button's background, in its own colour. */
@@ -480,6 +481,9 @@ juce::String midiNoteName(int inMidiNote);
  * whether the component it is drawing into has the room for it.
  */
 void drawPopupSurface(juce::Graphics& g, juce::Rectangle<float> inBounds);
+
+/** Outlines a component that has the keyboard focus, just inside its bounds. Draws nothing otherwise. */
+void drawFocusRing(juce::Graphics& g, const juce::Component& inComponent, float inCornerRadius);
 
 /**
  * The one LookAndFeel, installed as this binary's default by DefaultLookAndFeel below.

@@ -6,6 +6,7 @@
 
 #include "NeuralNoteTooltips.h"
 #include "NNFileUtils.h"
+#include "NnAccessibility.h"
 #include "NnFonts.h"
 #include "NnGlobalSettings.h"
 #include "NnIcons.h"
@@ -47,6 +48,7 @@ NnToolbar::NnToolbar(NeuralNoteAudioProcessor& inProcessor)
     mTempoEditor = std::make_unique<NumericTextEditor<double>>(
         &mProcessor, NnId::ExportTempoId, 6, 120.0, juce::Justification::centredLeft, tempo_is_valid, correct_tempo);
     mTempoEditor->setTooltip(NeuralNoteTooltips::export_tempo);
+    mTempoEditor->setTitle("Export tempo");
 
     // TextEditor only centres vertically when the line fits below its top indent, so the indent goes
     // and the editor takes the pill's full height.
@@ -60,18 +62,15 @@ NnToolbar::NnToolbar(NeuralNoteAudioProcessor& inProcessor)
     mExportButton.setColour(NnFlatButton::iconColourId, nn::colours::textIconSoft);
     mExportButton.setColour(NnFlatButton::textColourId, nn::colours::textButton);
     mExportButton.setTooltip("Write the transcribed MIDI to a file");
-    mExportButton.setWantsKeyboardFocus(false);
     mExportButton.onClick = [this] { _exportMidiFile(); };
     addAndMakeVisible(mExportButton);
 
-    mDragButton.setWantsKeyboardFocus(false);
     addAndMakeVisible(mDragButton);
 
     mClearButton.setIcon(nn::icons::trashStroked, NnFlatButton::IconStyle::stroked, 13.0f);
     mClearButton.setColour(NnFlatButton::backgroundColourId, nn::colours::bgControlAlt);
     mClearButton.setColour(NnFlatButton::iconColourId, nn::colours::textIconSoft);
     mClearButton.setTooltip(NeuralNoteTooltips::clear);
-    mClearButton.setWantsKeyboardFocus(false);
     mClearButton.onClick = [this] { _clearOneStep(); };
     addAndMakeVisible(mClearButton);
 
@@ -179,6 +178,7 @@ void NnToolbar::_exportMidiFile()
             }
 
             NnGlobalSettings::setMidiExportDirectory(file.getParentDirectory());
+            nn::accessibility::announceAfterDialog(*this, "MIDI exported: " + file.getFileName());
         });
 }
 

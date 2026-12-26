@@ -10,7 +10,7 @@
 #include "NnLook.h"
 
 MidiFileDrag::MidiFileDrag(NeuralNoteAudioProcessor* inProcessor)
-    : NnFlatButton("DragMidiOut")
+    : NnFlatButton("Drag MIDI out")
     , mProcessor(inProcessor)
 {
     setIcon(nn::icons::downloadStroked, IconStyle::stroked, 13.0f);
@@ -25,6 +25,9 @@ MidiFileDrag::MidiFileDrag(NeuralNoteAudioProcessor* inProcessor)
     setColour(textColourId, nn::colours::accentText);
 
     setTooltip("Drag the transcribed MIDI into your DAW");
+
+    // There is nothing to press: it only drags.
+    setWantsKeyboardFocus(false);
 }
 
 MidiFileDrag::~MidiFileDrag()

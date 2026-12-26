@@ -45,7 +45,7 @@ private:
     NeuralNoteAudioProcessor& mProcessor;
 
     std::unique_ptr<NumericTextEditor<double>> mTempoEditor;
-    NnFlatButton mExportButton {"ExportMidiOut"};
+    NnFlatButton mExportButton {"Export MIDI out"};
     MidiFileDrag mDragButton;
     NnFlatButton mClearButton {"Clear"};
 

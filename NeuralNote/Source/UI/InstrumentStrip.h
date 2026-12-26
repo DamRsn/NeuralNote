@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 
 #include "InstrumentMixer.h"
+#include "NnAccessibility.h"
 #include "NnFlatButton.h"
 #include "NnFlatSlider.h"
 #include "NnLevelMeter.h"
@@ -17,7 +18,7 @@
  * One instrument's row in the sidebar: colour chip, name, note count and range, mute, solo, a fader
  * and the level meter under it.
  */
-class InstrumentStrip : public juce::Component
+class InstrumentStrip : public nn::accessibility::Group<juce::Component>
 {
 public:
     InstrumentStrip(InstrumentMixer& inMixer, int inProgram);

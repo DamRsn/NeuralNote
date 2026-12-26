@@ -94,6 +94,18 @@ void drawPopupSurface(juce::Graphics& g, juce::Rectangle<float> inBounds)
     g.drawRoundedRectangle(inBounds.reduced(0.5f), nn::metrics::menuCorner, 1.0f);
 }
 
+void drawFocusRing(juce::Graphics& g, const juce::Component& inComponent, float inCornerRadius)
+{
+    if (!inComponent.hasKeyboardFocus(false)) {
+        return;
+    }
+
+    constexpr float thickness = 1.5f;
+
+    g.setColour(nn::colours::focusRing);
+    g.drawRoundedRectangle(inComponent.getLocalBounds().toFloat().reduced(thickness / 2.0f), inCornerRadius, thickness);
+}
+
 void drawCheckbox(juce::Graphics& g, juce::Rectangle<int> inArea, bool inIsTicked, float inAlpha)
 {
     const auto box =

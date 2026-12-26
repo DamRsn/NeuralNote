@@ -15,7 +15,7 @@ const String record = "Record | r";
 
 const String clear = "Clear transcription, then audio | Shift + Backspace\nDiscards a running transcription";
 
-const String play_pause = "Play / Pause | Space";
+const String play_pause = "Play / Pause | Space or p";
 
 const String back = "Go to start | Shift + Space";
 

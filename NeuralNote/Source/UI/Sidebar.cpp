@@ -82,6 +82,7 @@ Sidebar::Sidebar(NeuralNoteAudioProcessor& inProcessor)
 {
     mViewport.setViewedComponent(&mStripList, false);
     mViewport.setScrollBarsShown(true, false);
+    mViewport.setTitle("Instrument mixer");
     addAndMakeVisible(mViewport);
 
     mAddButton.setIcon(nn::icons::plusStroked, NnFlatButton::IconStyle::stroked, 13.0f);
@@ -91,7 +92,6 @@ Sidebar::Sidebar(NeuralNoteAudioProcessor& inProcessor)
     mAddButton.setColour(NnFlatButton::backgroundOnColourId, nn::colours::accentFillToggle());
     mAddButton.setColour(NnFlatButton::iconOnColourId, nn::colours::accentText);
     mAddButton.setTooltip(NeuralNoteTooltips::add_instrument);
-    mAddButton.setWantsKeyboardFocus(false);
     mAddButton.onClick = [this] {
         if (onAddInstrument != nullptr) {
             onAddInstrument();

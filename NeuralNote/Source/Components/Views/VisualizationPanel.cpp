@@ -26,6 +26,7 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
 
     mAudioMidiViewport.setViewedComponent(&mCombinedAudioMidiRegion, false);
     mAudioMidiViewport.setScrollBarsShown(false, true, false, false);
+    mAudioMidiViewport.setTitle("Timeline");
 
     // Recoloured through the scrollbar's own colour ids rather than a LookAndFeel; the default is
     // a saturated blue that reads as an accent this palette does not have.
@@ -50,7 +51,14 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
     mTranscribeButton.setColour(NnFlatButton::iconColourId, nn::colours::ctaText);
     mTranscribeButton.setColour(NnFlatButton::textColourId, nn::colours::ctaText);
     mTranscribeButton.setTooltip(NeuralNoteTooltips::transcribe);
-    mTranscribeButton.onClick = [this] { mProcessor->getTranscriptionManager()->startTranscription(); };
+    mTranscribeButton.onClick = [this] {
+        mProcessor->getTranscriptionManager()->startTranscription();
+
+        // The button is about to hide, which would leave the focus on Clear.
+        if (mTranscribeButton.hasKeyboardFocus(false)) {
+            mStatusBar.focusProgress();
+        }
+    };
     addChildComponent(mTranscribeButton);
 
     mModelDownloadPanel.onInstalledModelsChanged = [this] { _layOutTranscribeButton(); };
