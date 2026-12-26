@@ -178,7 +178,7 @@ void NnToolbar::_exportMidiFile()
             }
 
             NnGlobalSettings::setMidiExportDirectory(file.getParentDirectory());
-            nn::a11y::announceAfterDialog(*this, "MIDI exported: " + file.getFileName());
+            nn::accessibility::announceAfterDialog(*this, "MIDI exported: " + file.getFileName());
         });
 }
 

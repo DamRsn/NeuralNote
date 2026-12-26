@@ -312,15 +312,15 @@ void ModelDownloadPanel::Row::_announceDownload(const ModelDownloader::Status& i
 
     if (was_downloading && inStatus.phase == ModelDownloader::Phase::Downloading) {
         if (quarters > percentOf(mStatus) / 25 && quarters < 4) {
-            nn::a11y::announce(*this, getName() + ", " + juce::String(25 * quarters) + "%");
+            nn::accessibility::announce(*this, getName() + ", " + juce::String(25 * quarters) + "%");
         }
     } else if (mStatus.isBusy() && !inStatus.isBusy()) {
-        nn::a11y::announce(*this,
-                           getName()
-                               + (inIsInstalled ? juce::String(" model downloaded")
-                                  : inStatus.phase == ModelDownloader::Phase::Failed
-                                      ? " download failed: " + inStatus.errorMessage
-                                      : juce::String(" download stopped")));
+        nn::accessibility::announce(*this,
+                                    getName()
+                                        + (inIsInstalled ? juce::String(" model downloaded")
+                                           : inStatus.phase == ModelDownloader::Phase::Failed
+                                               ? " download failed: " + inStatus.errorMessage
+                                               : juce::String(" download stopped")));
     }
 }
 

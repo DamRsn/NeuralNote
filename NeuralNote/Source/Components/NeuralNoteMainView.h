@@ -18,7 +18,7 @@
 #include "VisualizationPanel.h"
 
 class NeuralNoteMainView
-    : public nn::a11y::Group<Component>
+    : public nn::accessibility::Group<Component>
     , public Timer
     , public ValueTree::Listener
 {

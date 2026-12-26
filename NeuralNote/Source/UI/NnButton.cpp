@@ -74,7 +74,7 @@ void NnButton::enablementChanged()
     juce::Button::enablementChanged();
 
     if (!isEnabled() && hasKeyboardFocus(false)) {
-        nn::a11y::handOffFocus(*this);
+        nn::accessibility::handOffFocus(*this);
     }
 }
 
@@ -82,7 +82,7 @@ void NnButton::buttonStateChanged()
 {
     if (getToggleState() != mLastToggleState) {
         mLastToggleState = getToggleState();
-        nn::a11y::notifyToggleStateChanged(*this);
+        nn::accessibility::notifyToggleStateChanged(*this);
     }
 }
 

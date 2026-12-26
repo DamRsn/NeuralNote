@@ -30,19 +30,20 @@ void ActivityAnnouncer::_announceStateChange(State inPrevious)
     const bool was_transcribing = inPrevious == Processing || inPrevious == Paused;
 
     if (mState == Paused) {
-        nn::a11y::announce(mSource, "Transcription paused");
+        nn::accessibility::announce(mSource, "Transcription paused");
     } else if (mState == PopulatedAudioAndMidiRegions && was_transcribing) {
         const int num_notes = mProcessor.getInstrumentMixer()->getTotalNoteCount();
-        nn::a11y::announce(
+        nn::accessibility::announce(
             mSource, "Transcription finished, " + juce::String(num_notes) + (num_notes == 1 ? " note" : " notes"));
     } else if (mState == AudioLoaded && was_transcribing) {
-        nn::a11y::announce(mSource, "Transcription stopped");
+        nn::accessibility::announce(mSource, "Transcription stopped");
     } else if (mState == AudioLoaded && inPrevious == PopulatedAudioAndMidiRegions) {
-        nn::a11y::announce(mSource, "Transcription cleared");
+        nn::accessibility::announce(mSource, "Transcription cleared");
     } else if (mState == AudioLoaded) {
-        nn::a11y::announceAfterDialog(mSource, "Loaded " + mProcessor.getSourceAudioManager()->getDroppedFilename());
+        nn::accessibility::announceAfterDialog(mSource,
+                                               "Loaded " + mProcessor.getSourceAudioManager()->getDroppedFilename());
     } else if (mState == EmptyAudioAndMidiRegions) {
-        nn::a11y::announce(mSource, "Audio cleared");
+        nn::accessibility::announce(mSource, "Audio cleared");
     }
 }
 
@@ -54,9 +55,9 @@ void ActivityAnnouncer::_announceProgress(bool inHasJustStarted, bool inIsResume
     if (inHasJustStarted || progress.phase != mPhase) {
         const juce::String phase =
             progress.phase == MuscriptorEngine::Phase::LoadingModel ? "Loading model" : "Transcribing";
-        nn::a11y::announce(mSource, inIsResumed ? "Resumed, " + phase.toLowerCase() : phase);
+        nn::accessibility::announce(mSource, inIsResumed ? "Resumed, " + phase.toLowerCase() : phase);
     } else if (progress.phase == MuscriptorEngine::Phase::Transcribing && tenths > mTenths && tenths < 10) {
-        nn::a11y::announce(mSource, juce::String(10 * tenths) + "%");
+        nn::accessibility::announce(mSource, juce::String(10 * tenths) + "%");
     }
 
     mPhase = progress.phase;

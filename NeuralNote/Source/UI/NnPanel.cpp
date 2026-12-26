@@ -10,7 +10,7 @@ void NnPanel::setVisible(bool inVisible)
         return;
     }
 
-    const bool by_keyboard = nn::a11y::isNavigatingByKeyboard();
+    const bool by_keyboard = nn::accessibility::isNavigatingByKeyboard();
 
     if (inVisible) {
         mFocusBefore = by_keyboard ? getCurrentlyFocusedComponent() : nullptr;

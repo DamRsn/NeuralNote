@@ -219,7 +219,7 @@ bool NeuralNoteMainView::keyPressed(const KeyPress& key)
 
 void NeuralNoteMainView::mouseDown(const MouseEvent& e)
 {
-    nn::a11y::focusFromClick(e.eventComponent);
+    nn::accessibility::focusFromClick(e.eventComponent);
 }
 
 void NeuralNoteMainView::_seekBy(double inSeconds)
@@ -235,7 +235,7 @@ void NeuralNoteMainView::_seekBy(double inSeconds)
     const double position = std::clamp(player->getPlayheadPositionSeconds() + inSeconds, 0.0, last_position);
 
     player->setPlayheadPositionSeconds(position);
-    nn::a11y::announce(*this, TimeDisplay::formatTime(position));
+    nn::accessibility::announce(*this, TimeDisplay::formatTime(position));
 }
 
 void NeuralNoteMainView::updateEnablements()

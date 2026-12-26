@@ -8,7 +8,7 @@
 
 #include <JuceHeader.h>
 
-namespace nn::a11y
+namespace nn::accessibility
 {
 /**
  * Has the screen reader speak a message wherever the focus is. A newer message replaces an unspoken
@@ -53,6 +53,6 @@ public:
         return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
     }
 };
-} // namespace nn::a11y
+} // namespace nn::accessibility
 
 #endif // NnAccessibility_h

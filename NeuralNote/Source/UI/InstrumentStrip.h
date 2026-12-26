@@ -18,7 +18,7 @@
  * One instrument's row in the sidebar: colour chip, name, note count and range, mute, solo, a fader
  * and the level meter under it.
  */
-class InstrumentStrip : public nn::a11y::Group<juce::Component>
+class InstrumentStrip : public nn::accessibility::Group<juce::Component>
 {
 public:
     InstrumentStrip(InstrumentMixer& inMixer, int inProgram);

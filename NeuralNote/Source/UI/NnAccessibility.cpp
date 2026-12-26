@@ -74,7 +74,7 @@ void raiseNotification(const juce::AccessibilityHandler& inHandler, const juce::
 } // namespace
 #endif
 
-void nn::a11y::announce(juce::Component& inSource, const juce::String& inMessage)
+void nn::accessibility::announce(juce::Component& inSource, const juce::String& inMessage)
 {
 #if JUCE_WINDOWS
     // From the window, as inSource may be hidden.
@@ -87,7 +87,7 @@ void nn::a11y::announce(juce::Component& inSource, const juce::String& inMessage
 #endif
 }
 
-void nn::a11y::announceAfterDialog(juce::Component& inSource, const juce::String& inMessage)
+void nn::accessibility::announceAfterDialog(juce::Component& inSource, const juce::String& inMessage)
 {
     juce::Timer::callAfterDelay(500, [source = juce::Component::SafePointer<juce::Component>(&inSource), inMessage] {
         if (source != nullptr) {
@@ -96,7 +96,7 @@ void nn::a11y::announceAfterDialog(juce::Component& inSource, const juce::String
     });
 }
 
-void nn::a11y::notifyToggleStateChanged(juce::Button& inButton)
+void nn::accessibility::notifyToggleStateChanged(juce::Button& inButton)
 {
 #if JUCE_WINDOWS
     auto* handler = inButton.getAccessibilityHandler();
@@ -126,14 +126,14 @@ void nn::a11y::notifyToggleStateChanged(juce::Button& inButton)
 #endif
 }
 
-bool nn::a11y::isNavigatingByKeyboard()
+bool nn::accessibility::isNavigatingByKeyboard()
 {
     const auto* focused = juce::Component::getCurrentlyFocusedComponent();
 
     return focused != nullptr && !focused->getMouseClickGrabsKeyboardFocus();
 }
 
-void nn::a11y::focusFromClick(juce::Component* inTarget)
+void nn::accessibility::focusFromClick(juce::Component* inTarget)
 {
     for (auto* component = inTarget; component != nullptr; component = component->getParentComponent()) {
         if (component->getWantsKeyboardFocus() && component->getMouseClickGrabsKeyboardFocus() && component->isEnabled()
@@ -144,7 +144,7 @@ void nn::a11y::focusFromClick(juce::Component* inTarget)
     }
 }
 
-void nn::a11y::handOffFocus(juce::Component& inComponent)
+void nn::accessibility::handOffFocus(juce::Component& inComponent)
 {
     for (auto* parent = inComponent.getParentComponent(); parent != nullptr; parent = parent->getParentComponent()) {
         if (auto traverser = parent->createKeyboardFocusTraverser()) {

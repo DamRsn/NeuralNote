@@ -11,7 +11,7 @@
  * A panel that takes the focus along when it is opened by keyboard, and gives it back on closing.
  * Opened by mouse, it leaves the focus alone, unless the panel wants it for itself.
  */
-class NnPanel : public nn::a11y::Group<juce::Component>
+class NnPanel : public nn::accessibility::Group<juce::Component>
 {
 public:
     void setVisible(bool inVisible) override;

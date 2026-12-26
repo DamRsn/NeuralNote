@@ -77,7 +77,7 @@ void NnFlatSlider::enablementChanged()
     juce::Slider::enablementChanged();
 
     if (!isEnabled() && hasKeyboardFocus(false)) {
-        nn::a11y::handOffFocus(*this);
+        nn::accessibility::handOffFocus(*this);
     }
 }
 

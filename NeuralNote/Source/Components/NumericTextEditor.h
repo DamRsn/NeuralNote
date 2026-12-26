@@ -151,7 +151,7 @@ private:
         if (mReachedByTab) {
             moveKeyboardFocusToSibling(true);
         } else {
-            nn::a11y::focusFromClick(getParentComponent());
+            nn::accessibility::focusFromClick(getParentComponent());
         }
     }
 
