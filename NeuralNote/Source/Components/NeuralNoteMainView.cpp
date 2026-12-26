@@ -293,8 +293,11 @@ void NeuralNoteMainView::_buildSettingsMenu()
             return !support.has_value() || !(*support)[inIndex].has_value() || (*support)[inIndex]->supported();
         };
 
-        const auto is_selected = [devices](std::optional<std::size_t> inIndex) {
-            return ComputeDevices::resolve(*devices, NnGlobalSettings::getComputeDevice()) == inIndex;
+        // The CPU is always listed. Alone, it is the only item, and picking it stores Auto.
+        const bool cpu_only = devices->size() == 1;
+
+        const auto is_selected = [devices, cpu_only](std::optional<std::size_t> inIndex) {
+            return cpu_only || ComputeDevices::resolve(*devices, NnGlobalSettings::getComputeDevice()) == inIndex;
         };
 
         const auto add_device_item = [&](const String& inLabel,
@@ -315,26 +318,29 @@ void NeuralNoteMainView::_buildSettingsMenu()
             device_menu.addItem(device_item);
         };
 
-        const String auto_label =
-            "Auto (" + String(ComputeDevices::label(*devices, ComputeDevices::autoIndex(*devices, support))) + ")";
+        const String auto_device = ComputeDevices::label(*devices, ComputeDevices::autoIndex(*devices, support));
+        const String auto_label = cpu_only ? auto_device : "Auto (" + auto_device + ")";
         const auto selected = ComputeDevices::resolve(*devices, NnGlobalSettings::getComputeDevice());
         device_menu_name +=
             ": " + (selected.has_value() ? String(ComputeDevices::label(*devices, *selected)) : auto_label);
 
         add_device_item(auto_label, std::nullopt, {}, true);
-        device_menu.addSeparator();
 
-        for (std::size_t i = 0; i < devices->size(); ++i) {
-            const String device_label = ComputeDevices::label(*devices, i);
+        if (!cpu_only) {
+            device_menu.addSeparator();
 
-            const bool created = !support.has_value() || !(*support)[i].has_value() || (*support)[i]->created();
+            for (std::size_t i = 0; i < devices->size(); ++i) {
+                const String device_label = ComputeDevices::label(*devices, i);
 
-            add_device_item(is_supported(i) ? device_label
-                            : created       ? device_label + " (not supported)"
-                                            : device_label + " (unavailable)",
-                            i,
-                            ComputeDevices::choiceFor(*devices, i),
-                            is_supported(i));
+                const bool created = !support.has_value() || !(*support)[i].has_value() || (*support)[i]->created();
+
+                add_device_item(is_supported(i) ? device_label
+                                : created       ? device_label + " (not supported)"
+                                                : device_label + " (unavailable)",
+                                i,
+                                ComputeDevices::choiceFor(*devices, i),
+                                is_supported(i));
+            }
         }
     }
 
