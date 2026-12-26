@@ -155,3 +155,37 @@ void nn::accessibility::handOffFocus(juce::Component& inComponent)
         }
     }
 }
+
+void nn::accessibility::scrollIntoView(juce::Component& inComponent)
+{
+    auto* viewport = inComponent.findParentComponentOfClass<juce::Viewport>();
+
+    if (viewport == nullptr) {
+        return;
+    }
+
+    const auto* content = viewport->getViewedComponent();
+
+    if (content == nullptr || !content->isParentOf(&inComponent)) {
+        return;
+    }
+
+    const auto* item = &inComponent;
+
+    while (item->getParentComponent() != content) {
+        item = item->getParentComponent();
+    }
+
+    const auto view = viewport->getViewArea();
+    const int lowest = item->getY();
+    const int highest = std::min(item->getBottom() - view.getHeight(), lowest);
+
+    viewport->setViewPosition(view.getX(), juce::jlimit(highest, lowest, view.getY()));
+}
+
+juce::AccessibleState nn::accessibility::withOffscreenAccess(juce::AccessibleState inState,
+                                                             const juce::Component& inComponent)
+{
+    return inComponent.findParentComponentOfClass<juce::Viewport>() != nullptr ? inState.withAccessibleOffscreen()
+                                                                               : inState;
+}

@@ -53,6 +53,8 @@ public:
 
     void enablementChanged() override;
 
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
     /** The arrow key step, in the slider's units. By default a hundredth of the range. */
     void setKeyStep(double inStep) { mKeyStep = inStep; }
 

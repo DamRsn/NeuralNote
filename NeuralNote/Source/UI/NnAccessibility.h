@@ -41,6 +41,18 @@ void focusFromClick(juce::Component* inTarget);
 /** Moves the focus from a component that is being disabled to the closest one still usable. */
 void handOffFocus(juce::Component& inComponent);
 
+/**
+ * Scrolls the closest viewport around a component, if any, vertically to show the whole item of its
+ * list that holds the component.
+ */
+void scrollIntoView(juce::Component& inComponent);
+
+/**
+ * @return The state, marked for controls in a viewport as reachable when scrolled out of view.
+ *         Screen readers are not told about them otherwise.
+ */
+juce::AccessibleState withOffscreenAccess(juce::AccessibleState inState, const juce::Component& inComponent);
+
 /** A component that screen readers present as a group, named by its title. */
 template <typename Base>
 class Group : public Base

@@ -7,6 +7,65 @@
 #include "NnAccessibility.h"
 #include "NnLook.h"
 
+namespace
+{
+class SliderValue : public juce::AccessibilityValueInterface
+{
+public:
+    explicit SliderValue(juce::Slider& inSlider)
+        : mSlider(inSlider)
+    {
+    }
+
+    bool isReadOnly() const override { return false; }
+
+    double getCurrentValue() const override { return mSlider.getValue(); }
+
+    juce::String getCurrentValueAsString() const override { return mSlider.getTextFromValue(mSlider.getValue()); }
+
+    void setValue(double inValue) override
+    {
+        const juce::Slider::ScopedDragNotification drag(mSlider);
+        mSlider.setValue(inValue, juce::sendNotificationSync);
+    }
+
+    void setValueAsString(const juce::String& inValue) override { setValue(mSlider.getValueFromText(inValue)); }
+
+    AccessibleValueRange getRange() const override
+    {
+        const double interval = mSlider.getInterval();
+
+        return {{mSlider.getMinimum(), mSlider.getMaximum()},
+                interval > 0.0 ? interval : mSlider.getRange().getLength() / 100.0};
+    }
+
+private:
+    juce::Slider& mSlider;
+};
+
+/** JUCE's own handler, which cannot be subclassed, hides sliders that are scrolled out of view. */
+class SliderHandler : public juce::AccessibilityHandler
+{
+public:
+    explicit SliderHandler(juce::Slider& inSlider)
+        : juce::AccessibilityHandler(
+              inSlider, juce::AccessibilityRole::slider, {}, Interfaces {std::make_unique<SliderValue>(inSlider)})
+        , mSlider(inSlider)
+    {
+    }
+
+    juce::AccessibleState getCurrentState() const override
+    {
+        return nn::accessibility::withOffscreenAccess(juce::AccessibilityHandler::getCurrentState(), mSlider);
+    }
+
+    juce::String getHelp() const override { return mSlider.getTooltip(); }
+
+private:
+    juce::Slider& mSlider;
+};
+} // namespace
+
 int NnFlatSlider::ThumbLayout::getSliderThumbRadius(juce::Slider&)
 {
     return THUMB_INDENT;
@@ -64,6 +123,7 @@ bool NnFlatSlider::keyPressed(const juce::KeyPress& inKey)
 
 void NnFlatSlider::focusGained(FocusChangeType)
 {
+    nn::accessibility::scrollIntoView(*this);
     repaint();
 }
 
@@ -79,6 +139,11 @@ void NnFlatSlider::enablementChanged()
     if (!isEnabled() && hasKeyboardFocus(false)) {
         nn::accessibility::handOffFocus(*this);
     }
+}
+
+std::unique_ptr<juce::AccessibilityHandler> NnFlatSlider::createAccessibilityHandler()
+{
+    return std::make_unique<SliderHandler>(*this);
 }
 
 void NnFlatSlider::paintOverChildren(juce::Graphics& g)

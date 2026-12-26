@@ -44,17 +44,3 @@ bool NnListRow::keyPressed(const juce::KeyPress& inKey)
     target->grabKeyboardFocus();
     return true;
 }
-
-void NnListRow::focusGained(FocusChangeType inCause)
-{
-    NnButton::focusGained(inCause);
-
-    if (auto* viewport = findParentComponentOfClass<juce::Viewport>()) {
-        const auto row = viewport->getViewedComponent()->getLocalArea(this, getLocalBounds());
-        const auto view = viewport->getViewArea();
-        const int lowest = row.getY();
-        const int highest = std::min(row.getBottom() - view.getHeight(), lowest);
-
-        viewport->setViewPosition(view.getX(), juce::jlimit(highest, lowest, view.getY()));
-    }
-}

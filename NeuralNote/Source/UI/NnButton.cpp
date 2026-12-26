@@ -24,7 +24,8 @@ public:
 
     juce::AccessibleState getCurrentState() const override
     {
-        const auto state = juce::AccessibilityHandler::getCurrentState();
+        const auto state =
+            nn::accessibility::withOffscreenAccess(juce::AccessibilityHandler::getCurrentState(), mButton);
 
         if (!mButton.isToggleable()) {
             return state;
@@ -67,6 +68,12 @@ bool NnButton::keyPressed(const juce::KeyPress& inKey)
     }
 
     return juce::Button::keyPressed(inKey);
+}
+
+void NnButton::focusGained(FocusChangeType inCause)
+{
+    juce::Button::focusGained(inCause);
+    nn::accessibility::scrollIntoView(*this);
 }
 
 void NnButton::enablementChanged()

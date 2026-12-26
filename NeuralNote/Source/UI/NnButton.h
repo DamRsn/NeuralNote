@@ -11,7 +11,8 @@
  * The keyboard and screen reader behaviour every button shares; subclasses only paint.
  *
  * Tab focuses it, with a ring around it, and Space or Return then presses it. A click does not
- * focus it, so the main view keeps hearing its shortcuts.
+ * focus it, so the main view keeps hearing its shortcuts. Inside a viewport, it is scrolled into view
+ * when focused.
  *
  * Screen readers call it by its title if it has one, else by its button text, which starts out as
  * the name given to the constructor.
@@ -26,6 +27,8 @@ public:
     float getCornerRadius() const { return mCornerRadius; }
 
     bool keyPressed(const juce::KeyPress& inKey) override;
+
+    void focusGained(FocusChangeType inCause) override;
 
     void enablementChanged() override;
 

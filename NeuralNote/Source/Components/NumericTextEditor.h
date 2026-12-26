@@ -84,8 +84,19 @@ public:
 
     void focusGained(FocusChangeType cause) override
     {
+        TextEditor::focusGained(cause);
+
         mReachedByTab = cause == focusChangedByTabKey;
         Desktop::getInstance().addGlobalMouseListener(this);
+    }
+
+    void paintOverChildren(Graphics& g) override
+    {
+        TextEditor::paintOverChildren(g);
+
+        if (mReachedByTab) {
+            nn::drawFocusRing(g, *this, static_cast<float>(nn::metrics::controlCorner));
+        }
     }
 
     void enablementChanged() override
