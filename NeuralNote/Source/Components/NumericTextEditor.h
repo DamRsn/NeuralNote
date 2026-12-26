@@ -45,8 +45,8 @@ public:
         setClicksOutsideDismissVirtualKeyboard(true);
         setSelectAllWhenFocused(true);
         setTextToShowWhenEmpty(numberToStr(inDefaultValue), nn::colours::textDim);
-        onReturnKey = [this] { _leave(); };
-        onEscapeKey = [this] { _leave(); };
+        onReturnKey = [this] { _leaveField(); };
+        onEscapeKey = [this] { _leaveField(); };
 
         onTextChange = [this, inPropIdentifier, inValidator]() {
             auto text = getText();
@@ -157,7 +157,7 @@ public:
 
 private:
     /** On to the next control when Tab led here, else back to where the shortcuts work. */
-    void _leave()
+    void _leaveField()
     {
         if (mReachedByTab) {
             moveKeyboardFocusToSibling(true);
