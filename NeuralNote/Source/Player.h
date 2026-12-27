@@ -133,10 +133,11 @@ private:
     // Message thread only.
     std::uint8_t mAuditionCount = 0;
 
-    // Audio thread only: the count of the last request seen, and the note sounding because of it.
+    // Audio thread only: the count of the last request seen, the note sounding because of it, and what
+    // is left of the time it has to last.
     std::uint8_t mLastAuditionCount = 0;
     std::optional<SynthEvent> mAuditionedNote;
-    int mNumAuditionedSamples = 0;
+    int mNumAuditionSamplesLeft = 0;
 };
 
 #endif // Player_h
