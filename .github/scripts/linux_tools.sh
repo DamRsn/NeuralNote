@@ -31,7 +31,8 @@ apt-get update
 apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg xz-utils git python3 ninja-build ccache pkg-config libstdc++-12-dev \
     libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev \
-    libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
+    libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+    libxi-dev
 
 install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /etc/apt/keyrings/llvm.gpg

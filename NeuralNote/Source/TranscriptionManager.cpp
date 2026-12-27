@@ -144,8 +144,6 @@ TranscriptionManager::TranscriptionManager(NeuralNoteAudioProcessor* inProcessor
     : mProcessor(inProcessor)
     , mThreadPool(1)
 {
-    mJobLambda = [this] { _runModel(); };
-
     startTimerHz(30);
 }
 
@@ -566,7 +564,7 @@ void TranscriptionManager::_launchJob()
     mProcessor->setStateToProcessing();
 
     mJobActive = true;
-    mThreadPool.addJob(mJobLambda);
+    mThreadPool.addJob([this] { _runModel(); });
 }
 
 std::optional<ModelSize> TranscriptionManager::getTranscriptionModelSize() const
