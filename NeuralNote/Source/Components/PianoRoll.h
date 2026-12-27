@@ -5,9 +5,13 @@
 #ifndef PianoRoll_h
 #define PianoRoll_h
 
+#include <optional>
+
 #include <JuceHeader.h>
 
 #include "Keyboard.h"
+#include "NoteEvent.h"
+#include "NoteInfoLabel.h"
 #include "Playhead.h"
 #include "PluginProcessor.h"
 #include "TranscriptionConstants.h"
@@ -27,7 +31,17 @@ public:
 
     void changeListenerCallback(ChangeBroadcaster* source) override;
 
+    /** Moves the playhead there and, unless playing, sounds the note under the mouse until mouseUp. */
     void mouseDown(const MouseEvent& event) override;
+
+    void mouseUp(const MouseEvent& event) override;
+
+    void mouseMove(const MouseEvent& event) override;
+
+    void mouseExit(const MouseEvent& event) override;
+
+    /** To be called whenever the transcription's notes may have changed. */
+    void notesChanged();
 
     void setZoomLevel(double inZoomLevel);
 
@@ -35,6 +49,12 @@ public:
     void updateEnablements();
 
 private:
+    /** A copy, as the transcription replaces its notes while they are on screen. */
+    struct HoveredNote {
+        NoteEvent note;
+        Rectangle<float> bounds;
+    };
+
     /** Repaints only the sliver the playhead swept, for the same reason AudioRegion does. */
     void _onVBlankCallback();
 
@@ -71,6 +91,24 @@ private:
 
     void _drawNotes(Graphics& g) const;
 
+    /** @return Where a note is drawn, or nothing if it is not. */
+    std::optional<Rectangle<float>> _getNoteBounds(const NoteEvent& inNote) const;
+
+    /** @return The note drawn at a position, the topmost one among audible notes and then among muted ones. */
+    std::optional<HoveredNote> _findNoteAt(Point<float> inPosition) const;
+
+    /** Outlines and names the note at a position, or none without one. */
+    void _updateHover(std::optional<Point<float>> inPosition);
+
+    /** The same for wherever the mouse is now, for when it is the notes that moved. */
+    void _refreshHover();
+
+    void _placeNoteLabel(const HoveredNote& inHovered, Point<float> inMousePosition);
+
+    void _startAudition(const NoteEvent& inNote);
+
+    void _stopAudition();
+
     /** Shades the stretch a running transcription has not reached yet. Nothing while idle. */
     void _drawTranscriptionFrontier(Graphics& g) const;
 
@@ -81,6 +119,11 @@ private:
     NeuralNoteAudioProcessor* mProcessor;
 
     Playhead mPlayhead;
+
+    std::optional<HoveredNote> mHoveredNote;
+    NoteInfoLabel mNoteLabel;
+
+    bool mIsAuditioning = false;
 
     VBlankAttachment mVBlankAttachment;
 

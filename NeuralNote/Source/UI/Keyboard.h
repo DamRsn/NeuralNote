@@ -5,6 +5,8 @@
 #ifndef Keyboard_h
 #define Keyboard_h
 
+#include <optional>
+
 #include <JuceHeader.h>
 
 #include "PianoRollRange.h"
@@ -34,6 +36,11 @@ public:
     /** Holds the keys back while the roll beside them has nothing in it. */
     void setDimmed(bool inIsDimmed);
 
+    /** Fills one key with a colour while its note sounds, instead of any other. */
+    void setLitKey(int inNote, Colour inColour);
+
+    void clearLitKey();
+
     /**
      * Scrolls the visible window by a wheel gesture the roll received rather than this component.
      * Both halves of the pitch axis have to move together, and JUCE's own handler is what gives
@@ -57,7 +64,13 @@ private:
 
     Colour _keyColour(Colour inColour) const;
 
+    /** @return The colour a key is lit in, or inColour if it is not. */
+    Colour _litOr(int inNote, Colour inColour) const;
+
     bool mIsDimmed = false;
+
+    std::optional<int> mLitNote;
+    Colour mLitColour;
 };
 
 #endif // Keyboard_h

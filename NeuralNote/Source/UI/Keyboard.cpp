@@ -104,6 +104,24 @@ void Keyboard::setDimmed(bool inIsDimmed)
     }
 }
 
+void Keyboard::setLitKey(int inNote, Colour inColour)
+{
+    mLitNote = inNote;
+    mLitColour = inColour;
+    repaint();
+}
+
+void Keyboard::clearLitKey()
+{
+    mLitNote.reset();
+    repaint();
+}
+
+Colour Keyboard::_litOr(int inNote, Colour inColour) const
+{
+    return mLitNote == inNote ? mLitColour : inColour;
+}
+
 Colour Keyboard::_keyColour(Colour inColour) const
 {
     // Blended into an opaque colour rather than drawn translucent: black keys overlap white keys,
@@ -115,7 +133,7 @@ void Keyboard::drawWhiteKey(int midiNoteNumber, Graphics& g, Rectangle<float> ar
 {
     // A 1 px gap along the bottom edge, which is what separates one key from the next: the design
     // has no key outlines, so the background showing through is the only divider.
-    g.setColour(_keyColour(nn::colours::keyWhite));
+    g.setColour(_litOr(midiNoteNumber, _keyColour(nn::colours::keyWhite)));
     g.fillRect(area.withTrimmedBottom(1.0f).withTrimmedRight(1.0f));
 
     if (midiNoteNumber % 12 == 0) {
@@ -131,9 +149,7 @@ void Keyboard::drawWhiteKey(int midiNoteNumber, Graphics& g, Rectangle<float> ar
 
 void Keyboard::drawBlackKey(int midiNoteNumber, Graphics& g, Rectangle<float> area)
 {
-    ignoreUnused(midiNoteNumber);
-
-    g.setColour(_keyColour(nn::colours::keyBlack));
+    g.setColour(_litOr(midiNoteNumber, _keyColour(nn::colours::keyBlack)));
     g.fillRect(area.withTrimmedBottom(1.0f));
 }
 
