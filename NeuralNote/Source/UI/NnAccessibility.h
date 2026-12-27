@@ -24,7 +24,7 @@ void announce(juce::Component& inSource, const juce::String& inMessage);
  */
 void announceAfterDialog(juce::Component& inSource, const juce::String& inMessage);
 
-/** Tells the screen reader that a button's toggle state changed. */
+/** Tells the screen reader what juce::Button does not when a button's toggle state changes. */
 void notifyToggleStateChanged(juce::Button& inButton);
 
 /**

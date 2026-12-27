@@ -11,12 +11,6 @@
 #include <windows.h>
 #include <uiautomation.h>
 
-namespace juce
-{
-// Defined in juce_Accessibility_windows.cpp, but not declared in a public header.
-void sendAccessibilityPropertyChangedEvent(const AccessibilityHandler&, PROPERTYID, VARIANT);
-} // namespace juce
-
 namespace
 {
 // Looked up at run time: it only exists from Windows 10 1709 on, and the SDK declares it and its
@@ -101,25 +95,10 @@ void nn::accessibility::notifyToggleStateChanged(juce::Button& inButton)
 #if JUCE_WINDOWS
     auto* handler = inButton.getAccessibilityHandler();
 
-    if (handler == nullptr) {
-        return;
+    // juce::Button reports the toggle state itself, but not that a radio button became the selected one.
+    if (handler != nullptr && handler->getRole() == juce::AccessibilityRole::radioButton && inButton.getToggleState()) {
+        handler->notifyAccessibilityEvent(juce::AccessibilityEvent::rowSelectionChanged);
     }
-
-    if (handler->getRole() == juce::AccessibilityRole::radioButton) {
-        if (inButton.getToggleState()) {
-            handler->notifyAccessibilityEvent(juce::AccessibilityEvent::rowSelectionChanged);
-        }
-
-        return;
-    }
-
-    // JUCE only reports the new state when the screen reader itself did the toggling.
-    VARIANT new_value;
-    VariantInit(&new_value);
-    new_value.vt = VT_I4;
-    new_value.lVal = inButton.getToggleState() ? ToggleState_On : ToggleState_Off;
-
-    juce::sendAccessibilityPropertyChangedEvent(*handler, UIA_ToggleToggleStatePropertyId, new_value);
 #else
     // juce::Button reports it.
     juce::ignoreUnused(inButton);
