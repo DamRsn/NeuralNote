@@ -79,9 +79,9 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         mWasOutputtingMidi = true;
     }
 
-    // Read before the flag below. A stop or a seek made before the request is then visible along with
-    // it, and cannot cut the note one block later.
-    const AuditionRequest audition_request = mAuditionRequest.load();
+    // Read before the flag below, and acquired: a stop or a seek made before the request is then visible
+    // along with it, and cannot cut the note one block later.
+    const AuditionRequest audition_request = mAuditionRequest.load(std::memory_order_acquire);
 
     if (mShouldSilenceSynth.exchange(false)) {
         // The scheduler's note-offs are not enough on their own: the synth deliberately ignores
@@ -214,23 +214,26 @@ void Player::startAudition(const NoteEvent& inNote)
 
     mAuditionCount++;
 
-    mAuditionRequest = AuditionRequest {.velocity = static_cast<float>(inNote.amplitude),
-                                        .pitch = static_cast<std::uint8_t>(inNote.pitch),
-                                        .program = static_cast<std::uint8_t>(inNote.program),
-                                        .count = mAuditionCount,
-                                        .isHeld = true};
+    const AuditionRequest request {.velocity = static_cast<float>(inNote.amplitude),
+                                   .pitch = static_cast<std::uint8_t>(inNote.pitch),
+                                   .program = static_cast<std::uint8_t>(inNote.program),
+                                   .count = mAuditionCount,
+                                   .isHeld = true};
+
+    mAuditionRequest.store(request, std::memory_order_release);
 }
 
 void Player::stopAudition()
 {
-    AuditionRequest request = mAuditionRequest.load();
+    AuditionRequest request = mAuditionRequest.load(std::memory_order_relaxed);
     AuditionRequest released;
 
     // Tries again if the request changed in between, so that this never brings an older one back.
     do {
         released = request;
         released.isHeld = false;
-    } while (!mAuditionRequest.compare_exchange_weak(request, released));
+    } while (!mAuditionRequest.compare_exchange_weak(
+        request, released, std::memory_order_release, std::memory_order_relaxed));
 }
 
 void Player::_renderAudition(const AuditionRequest& inRequest, bool inIsPlaying, int inNumSamples)
