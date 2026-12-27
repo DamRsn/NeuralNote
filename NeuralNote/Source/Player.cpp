@@ -90,8 +90,8 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         mWasOutputtingMidi = true;
     }
 
-    // Read before the flag below. Clicking a note seeks and then asks for it, so once the request is
-    // visible so is the seek's silence, and the note cannot be cut by it one block later.
+    // Read before the flag below. A stop or a seek made before the request is then visible along with
+    // it, and cannot cut the note one block later.
     const std::uint64_t audition_request = mAuditionRequest.load();
 
     if (mShouldSilenceSynth.exchange(false)) {

@@ -60,7 +60,7 @@ private:
                                        : juce::MidiMessage::getMidiNoteName(inNote.pitch, true, true, MIDDLE_C_OCTAVE));
 
         // Rounded as it is for the MIDI output and files.
-        parts.add("velocity "
+        parts.add("vel "
                   + juce::String(juce::MidiMessage::floatValueToMidiByte(static_cast<float>(inNote.amplitude))));
 
         // The length of a drum hit is nominal, not measured.

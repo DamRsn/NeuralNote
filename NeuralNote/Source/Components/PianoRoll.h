@@ -31,7 +31,7 @@ public:
 
     void changeListenerCallback(ChangeBroadcaster* source) override;
 
-    /** Moves the playhead there and, unless playing, sounds the note under the mouse until mouseUp. */
+    /** Sounds the note under the mouse until mouseUp, unless playing. Moves the playhead there if there is none. */
     void mouseDown(const MouseEvent& event) override;
 
     void mouseUp(const MouseEvent& event) override;

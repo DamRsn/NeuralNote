@@ -339,12 +339,12 @@ void PianoRoll::changeListenerCallback(ChangeBroadcaster* source)
 
 void PianoRoll::mouseDown(const MouseEvent& event)
 {
-    mPlayhead.setPlayheadTime(_pixelToTime(static_cast<float>(event.x)));
-
     _stopAudition();
     _updateHover(event.position);
 
-    if (mHoveredNote.has_value() && !mProcessor->getPlayer()->isPlaying()) {
+    if (!mHoveredNote.has_value()) {
+        mPlayhead.setPlayheadTime(_pixelToTime(static_cast<float>(event.x)));
+    } else if (!mProcessor->getPlayer()->isPlaying()) {
         _startAudition(mHoveredNote->note);
     }
 }
