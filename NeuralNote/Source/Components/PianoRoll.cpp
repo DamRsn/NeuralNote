@@ -11,7 +11,7 @@ namespace
 constexpr float NOTE_CORNER = 2.0f;
 constexpr float ONSET_EDGE_WIDTH = 2.0f;
 
-// No shading by velocity: the model emits none, so every audible note is drawn at full colour.
+// No shading by velocity: every audible note is drawn at full colour.
 
 /** How far a muted instrument's notes fall back. */
 constexpr float MUTED_NOTE_ALPHA = 0.16f;

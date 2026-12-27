@@ -10,6 +10,7 @@
 #include "NnGlobalSettings.h"
 #include "NnLogger.h"
 #include "TranscriptionConstants.h"
+#include "VelocityEstimator.h"
 
 namespace
 {
@@ -146,12 +147,15 @@ TranscriptionManager::TranscriptionManager(NeuralNoteAudioProcessor* inProcessor
 {
     mJobLambda = [this] { _runModel(); };
 
+    mProcessor->addListenerToStateValueTree(this);
+
     startTimerHz(30);
 }
 
 TranscriptionManager::~TranscriptionManager()
 {
     stopTimer();
+    mProcessor->removeListenerFromStateValueTree(this);
 
     // ~ThreadPool waits 5 s and then kills the thread by force. Cancel and wait here instead, long
     // enough for GPU backend initialisation, which cannot be interrupted and took about 20 s on
@@ -167,6 +171,10 @@ void TranscriptionManager::timerCallback()
 {
     _catchUpSynthInstrumentsOnceFontReady();
 
+    if (mNoteDynamicsChanged.exchange(false) && mProcessor->hasTranscription()) {
+        _updatePostProcessing();
+    }
+
     if (mJobFinished.exchange(false)) {
         _handleFinishedJob();
         return;
@@ -174,6 +182,15 @@ void TranscriptionManager::timerCallback()
 
     if (mJobActive) {
         _drainEngine();
+    }
+}
+
+void TranscriptionManager::valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property)
+{
+    ignoreUnused(treeWhosePropertyHasChanged);
+
+    if (property == NnId::NoteDynamicsId) {
+        mNoteDynamicsChanged = true;
     }
 }
 
@@ -187,7 +204,13 @@ void TranscriptionManager::_drainEngine()
     // Gated on the drain having something, so this runs at the model's pace -- once per 5 s of
     // audio -- rather than at the timer's.
     if (mMuscriptorEngine.drainNewNotes(mRawNotes, mFinalizedThrough, mResumePoint, mResumeProgress)) {
-        _updateSavedTranscription();
+        // No resume point means every note is reported and only their velocities are missing. Until
+        // the job ends, what is saved stays the last resumable state rather than a finished
+        // transcription without velocities.
+        if (!mResumePoint.empty()) {
+            _updateSavedTranscription();
+        }
+
         _updatePostProcessing();
         _repaintPianoRoll();
     }
@@ -212,12 +235,47 @@ void TranscriptionManager::_runModel()
             mJobStartProgress);
     }
 
+    if (mJobOutcome == MuscriptorEngine::Outcome::Success) {
+        _finishJobNotes();
+    }
+
     // Post-processing and the synth handoff belong to the message thread, which has been doing
     // both per chunk while this ran. All that is left here is to say so.
     //
     // Published last: the message thread treats this as the signal that the job is done with
     // everything it owns, and clearing while a job is in flight would race with it.
     mJobFinished = true;
+}
+
+void TranscriptionManager::_finishJobNotes()
+{
+    const bool is_dettato = _isDettatoJob();
+    const auto final_notes = is_dettato ? mDettatoEngine.takeFinalNotes() : mMuscriptorEngine.takeFinalNotes();
+    mJobNotes.insert(mJobNotes.end(), final_notes.begin(), final_notes.end());
+
+    // The 16 kHz copy for either model: unlike the playback audio, prepareToPlay never replaces it.
+    auto* source_audio = mProcessor->getSourceAudioManager();
+    const std::span<const float> samples(source_audio->getDownsampledSourceAudioForTranscription().getReadPointer(0),
+                                         static_cast<std::size_t>(source_audio->getNumSamplesDownAcquired()));
+
+    const double start_ms = Time::getMillisecondCounterHiRes();
+
+    // Of the velocities the models give, only dettato's drum hits are a loudness.
+    const std::vector<double> amplitudes = VelocityEstimator::estimate(
+        samples,
+        TRANSCRIPTION_SAMPLE_RATE,
+        mJobNotes,
+        is_dettato ? VelocityEstimator::DrumHits::KeepAmplitude : VelocityEstimator::DrumHits::Measure);
+
+    jassert(amplitudes.size() == mJobNotes.size());
+
+    for (std::size_t i = 0; i < mJobNotes.size(); i++) {
+        mJobNotes[i].amplitude = amplitudes[i];
+    }
+
+    NnLogger::write(NnLogger::Level::Info,
+                    "TranscriptionManager: estimated the velocity of " + String(mJobNotes.size()) + " notes in "
+                        + String(roundToInt(Time::getMillisecondCounterHiRes() - start_ms)) + " ms");
 }
 
 void TranscriptionManager::_handleFinishedJob()
@@ -230,15 +288,15 @@ void TranscriptionManager::_handleFinishedJob()
     // state this manager owns from here on. Dropped before clear() runs below, which asserts it.
     mJobActive = false;
 
-    // The job is done with its copy of the audio.
+    // The job is done with its copies of the audio and the notes.
     mJobAudio = {};
+    std::vector<NoteEvent> job_notes = std::exchange(mJobNotes, {});
 
-    if (mJobOutcome == Outcome::Success) {
+    // A discard can arrive while the job is estimating velocities, when it no longer cancels anything.
+    if (mJobOutcome == Outcome::Success && !mDiscardOnStop) {
         // Replaces what this job streamed rather than extending it: transcribe()'s own result is
         // authoritative, and the streamed one is missing any note the model never closed.
-        auto final_notes = _isDettatoJob() ? mDettatoEngine.takeFinalNotes() : mMuscriptorEngine.takeFinalNotes();
-        mRawNotes.resize(mNotesBeforeJob);
-        mRawNotes.insert(mRawNotes.end(), final_notes.begin(), final_notes.end());
+        mRawNotes = std::move(job_notes);
         mFinalizedThrough = mProcessor->getSourceAudioManager()->getAudioSampleDuration();
         mResumePoint.clear();
         mResumeProgress = 0.0f;
@@ -300,6 +358,9 @@ void TranscriptionManager::_updatePostProcessing()
 
     if (mProcessor->hasTranscription()) {
         mPostProcessedNotes = mRawNotes;
+
+        const double dynamics = mProcessor->getValueTree().getProperty(NnId::NoteDynamicsId);
+        NoteEvent::scaleDynamics(mPostProcessedNotes, jlimit(0.0, 1.0, dynamics));
 
         NoteEvent::mergeOverlappingNotesWithSamePitch(mPostProcessedNotes);
 
@@ -417,7 +478,6 @@ void TranscriptionManager::clear()
     mJobFinished = false;
     mRawNotes.clear();
     mRawNotes.shrink_to_fit();
-    mNotesBeforeJob = 0;
     mResumePoint.clear();
     mResumeProgress = 0.0f;
     mDiscardOnStop = false;
@@ -473,7 +533,6 @@ void TranscriptionManager::startTranscription()
 
     // Nothing is transcribed yet, and the piano roll is about to start drawing what arrives.
     mRawNotes.clear();
-    mNotesBeforeJob = 0;
     mResumePoint.clear();
     mResumeProgress = 0.0f;
     mFinalizedThrough = 0.0;
@@ -510,12 +569,12 @@ void TranscriptionManager::resumeTranscription()
         return;
     }
 
-    // The engine's final notes replace everything this job streams, and nothing before.
-    mNotesBeforeJob = mRawNotes.size();
-
     mJobModelSize = *mTranscriptionModelSize;
     mJobResumeFrom = mResumePoint;
     mJobStartProgress = mResumeProgress;
+
+    // The engine's final notes replace everything this job streams, and nothing before.
+    mJobNotes = mRawNotes;
 
     _launchJob();
 }
