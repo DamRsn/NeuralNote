@@ -254,7 +254,8 @@ void SourceAudioManager::stopRecording()
     }
 
     double dummy_sr;
-    success = AudioUtils::loadAudioFile(mRecordedFileDown, mDownsampledSourceAudio, dummy_sr);
+    const auto downsampled_audio = std::make_shared<AudioBuffer<float>>();
+    success = AudioUtils::loadAudioFile(mRecordedFileDown, *downsampled_audio, dummy_sr);
     jassert(juce::exactlyEqual(dummy_sr, TRANSCRIPTION_SAMPLE_RATE));
 
     // Should def not happen
@@ -266,6 +267,8 @@ void SourceAudioManager::stopRecording()
         return;
     }
 
+    mDownsampledSourceAudio = downsampled_audio;
+
     // Rebuild from the buffer that will actually be played and transcribed, rather than keeping the
     // peaks accumulated live off the FIFO: this went to disk as 16-bit and came back, so the two
     // are no longer quite the same audio.
@@ -275,7 +278,7 @@ void SourceAudioManager::stopRecording()
     }
 
     mWaveformPeaks.buildFrom(
-        {mDownsampledSourceAudio.getReadPointer(0), static_cast<size_t>(mDownsampledSourceAudio.getNumSamples())});
+        {mDownsampledSourceAudio->getReadPointer(0), static_cast<size_t>(mDownsampledSourceAudio->getNumSamples())});
     sendChangeMessage();
 
     auto& tree = mProcessor->getValueTree();
@@ -311,8 +314,10 @@ bool SourceAudioManager::onFileDrop(const File& inFile)
                             + " channels, " + String(mSourceAudio.getNumSamples() / mSourceAudioSampleRate, 1) + " s");
 
         // Downmix and downsample to the rate the model expects, in one pass
+        const auto downsampled_audio = std::make_shared<AudioBuffer<float>>();
         AudioUtils::resampleBufferToMono(
-            mSourceAudio, mDownsampledSourceAudio, mSourceAudioSampleRate, TRANSCRIPTION_SAMPLE_RATE);
+            mSourceAudio, *downsampled_audio, mSourceAudioSampleRate, TRANSCRIPTION_SAMPLE_RATE);
+        mDownsampledSourceAudio = downsampled_audio;
 
         // Resample to current plugin sample rate for playback
         if (!juce::exactlyEqual(mSourceAudioSampleRate, mSampleRate)) {
@@ -322,7 +327,7 @@ bool SourceAudioManager::onFileDrop(const File& inFile)
             mSourceAudioSampleRate = mSampleRate;
         }
 
-        mNumSamplesAcquiredDown = static_cast<unsigned long long>(mDownsampledSourceAudio.getNumSamples());
+        mNumSamplesAcquiredDown = static_cast<unsigned long long>(mDownsampledSourceAudio->getNumSamples());
         mNumSamplesAcquired = static_cast<unsigned long long>(mSourceAudio.getNumSamples());
         mDuration = static_cast<double>(mNumSamplesAcquiredDown) / TRANSCRIPTION_SAMPLE_RATE;
 
@@ -336,7 +341,7 @@ bool SourceAudioManager::onFileDrop(const File& inFile)
         tree.setPropertyExcludingListener(this, NnId::SourceAudioNativeSrPathId, inFile.getFullPathName(), nullptr);
 
         mWaveformPeaks.buildFrom(
-            {mDownsampledSourceAudio.getReadPointer(0), static_cast<size_t>(mDownsampledSourceAudio.getNumSamples())});
+            {mDownsampledSourceAudio->getReadPointer(0), static_cast<size_t>(mDownsampledSourceAudio->getNumSamples())});
         sendChangeMessage();
 
         // No transcription yet: the user starts one from the piano roll, once they have had the
@@ -360,7 +365,7 @@ void SourceAudioManager::clear()
     mWaveformPeaks.clear();
 
     mSourceAudio = {};
-    mDownsampledSourceAudio = {};
+    mDownsampledSourceAudio = std::make_shared<AudioBuffer<float>>();
 
     mNumSamplesAcquiredDown = 0;
     mNumSamplesAcquired = 0;
@@ -402,11 +407,11 @@ void SourceAudioManager::PeaksReceiver::addBlock(int64 sampleNumberInSource,
     mOwner.sendChangeMessage();
 }
 
-AudioBuffer<float>& SourceAudioManager::getDownsampledSourceAudioForTranscription()
+std::shared_ptr<const AudioBuffer<float>> SourceAudioManager::getDownsampledSourceAudioForTranscription() const
 {
     // The caller reads channel 0 and nothing else, so a second channel here would be half the mix
     // silently thrown away rather than a harmless extra.
-    jassert(mDownsampledSourceAudio.getNumChannels() <= 1);
+    jassert(mDownsampledSourceAudio->getNumChannels() <= 1);
 
     return mDownsampledSourceAudio;
 }

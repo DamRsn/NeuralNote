@@ -96,13 +96,15 @@ void SpectrumAnalyser::_compute(const Plan& inPlan, int64_t inStartSample, Power
         }
     }
 
-    inPlan.fft.performFrequencyOnlyForwardTransform(mFftBuffer.data(), true);
+    // Leaves the real and imaginary parts of each bin side by side.
+    inPlan.fft.performRealOnlyForwardTransform(mFftBuffer.data(), true);
 
     outSpectrum.binWidthHz = mSampleRate / inPlan.fft.getSize();
     outSpectrum.bins.resize(static_cast<size_t>(inPlan.fft.getSize() / 2 + 1));
 
     for (size_t bin = 0; bin < outSpectrum.bins.size(); ++bin) {
-        const auto magnitude = static_cast<double>(mFftBuffer[bin]);
-        outSpectrum.bins[bin] = static_cast<float>(magnitude * magnitude * inPlan.powerScale);
+        const float real = mFftBuffer[2 * bin];
+        const float imag = mFftBuffer[2 * bin + 1];
+        outSpectrum.bins[bin] = static_cast<float>(static_cast<double>(real * real + imag * imag) * inPlan.powerScale);
     }
 }

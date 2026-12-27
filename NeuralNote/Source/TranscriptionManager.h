@@ -165,6 +165,10 @@ private:
     // thread. A successful job turns them into the whole transcription, which _handleFinishedJob takes.
     std::vector<NoteEvent> mJobNotes;
 
+    // The 16 kHz audio: what a MuScriptor job transcribes, and what velocities are estimated from for
+    // either model. Shared with SourceAudioManager, which can let go of it while the job runs.
+    std::shared_ptr<const AudioBuffer<float>> mJobDownsampledAudio;
+
     // What a dettato job transcribes: the source audio as one channel at the rate it is played at,
     // not the 16 kHz copy, because the drum model needs 40 kHz or more. A copy, so that the job
     // owns it. Empty otherwise.

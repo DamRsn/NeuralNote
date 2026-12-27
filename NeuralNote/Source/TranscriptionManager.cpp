@@ -229,8 +229,8 @@ void TranscriptionManager::_runModel()
         mJobOutcome = mMuscriptorEngine.transcribeToMIDI(
             mJobModelSize,
             mJobDevice,
-            mProcessor->getSourceAudioManager()->getDownsampledSourceAudioForTranscription().getWritePointer(0),
-            mProcessor->getSourceAudioManager()->getNumSamplesDownAcquired(),
+            mJobDownsampledAudio->getReadPointer(0),
+            mJobDownsampledAudio->getNumSamples(),
             mJobInstruments,
             mJobResumeFrom,
             mJobStartProgress);
@@ -254,10 +254,8 @@ void TranscriptionManager::_finishJobNotes()
     const auto final_notes = is_dettato ? mDettatoEngine.takeFinalNotes() : mMuscriptorEngine.takeFinalNotes();
     mJobNotes.insert(mJobNotes.end(), final_notes.begin(), final_notes.end());
 
-    // The 16 kHz copy for either model: unlike the playback audio, prepareToPlay never replaces it.
-    auto* source_audio = mProcessor->getSourceAudioManager();
-    const std::span<const float> samples(source_audio->getDownsampledSourceAudioForTranscription().getReadPointer(0),
-                                         static_cast<std::size_t>(source_audio->getNumSamplesDownAcquired()));
+    const std::span<const float> samples(mJobDownsampledAudio->getReadPointer(0),
+                                         static_cast<std::size_t>(mJobDownsampledAudio->getNumSamples()));
 
     const double start_ms = Time::getMillisecondCounterHiRes();
 
@@ -289,7 +287,8 @@ void TranscriptionManager::_handleFinishedJob()
     // state this manager owns from here on. Dropped before clear() runs below, which asserts it.
     mJobActive = false;
 
-    // The job is done with its copies of the audio and the notes.
+    // The job is done with the audio and with its copy of the notes.
+    mJobDownsampledAudio.reset();
     mJobAudio = {};
     std::vector<NoteEvent> job_notes = std::exchange(mJobNotes, {});
 
@@ -595,6 +594,7 @@ void TranscriptionManager::_launchJob()
     // resumed run gets the selection its resume point was made with.
     mJobInstruments = InstrumentSelection::get(mProcessor->getValueTree());
     mJobDevice = NnGlobalSettings::getComputeDevice();
+    mJobDownsampledAudio = mProcessor->getSourceAudioManager()->getDownsampledSourceAudioForTranscription();
 
     if (_isDettatoJob()) {
         // dettato takes no selection: it names the instruments it hears.
