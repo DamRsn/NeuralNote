@@ -34,6 +34,9 @@ struct tsf;
  * is resolved once and notes are triggered by preset index. That also keeps note-on off tsf's
  * channel-allocation path.
  *
+ * A note's gain follows the square of its velocity, as General MIDI expects: 40 * log10(v / 100) dB for
+ * MIDI velocity v, relative to velocity 100. See velocityGainCorrection in the .cpp.
+ *
  * Threads: processBlock is the audio thread's. Everything else is the message thread's, and
  * ensureInstrument in particular must be called with the audio callback held off, because it
  * allocates and appends to the list processBlock walks.

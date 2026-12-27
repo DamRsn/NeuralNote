@@ -95,6 +95,11 @@ velocity steps, clamped to 1-127. That slope is fixed: an evenly played part com
 instead of being stretched to fill the range. With only a few notes the median means little, so
 velocities stay closer to 100. More than about 11 dB above the median, notes reach 127 and stay there.
 
+How loud a velocity sounds is up to whatever plays it. NeuralNote's synth, as General MIDI expects of
+one, makes the gain follow the square of the velocity (`InstrumentSynth`), so a note measured
+10 dB below the median gets velocity 75 and is played 5 dB below, and one 20 dB below gets 50 and is
+played 12 dB below. The differences are smaller than in the recording, though in the same order.
+
 ## Drum hits
 
 A drum has no harmonics to follow, but each has its place in the spectrum, and all of them start
