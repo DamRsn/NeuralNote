@@ -48,8 +48,8 @@ public:
     double getPlayheadPositionSeconds() const;
 
     /**
-     * Plays one note on the internal synth until stopAudition, replacing the one before. Does nothing
-     * while the transport is playing, and ends if it starts. Not sent to the MIDI output. Message thread.
+     * Plays one note on the internal synth until stopAudition, replacing the one before, whether
+     * the transport is playing or not. Not sent to the MIDI output. Message thread.
      * @param inNote Its program can also be InstrumentSynth::KEYBOARD_PROGRAM.
      */
     void startAudition(const NoteEvent& inNote);
@@ -93,7 +93,7 @@ private:
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
 
     /** Starts and ends the note startAudition asked for. Audio thread, before the synth's block. */
-    void _renderAudition(const AuditionRequest& inRequest, bool inIsPlaying, int inNumSamples);
+    void _renderAudition(const AuditionRequest& inRequest, int inNumSamples);
 
     void _setGains(float inMix, float inMasterGainDb);
 

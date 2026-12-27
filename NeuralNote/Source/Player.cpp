@@ -91,7 +91,7 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         mSynth->allNotesOff();
     }
 
-    _renderAudition(audition_request, is_playing, inAudioBuffer.getNumSamples());
+    _renderAudition(audition_request, inAudioBuffer.getNumSamples());
 
     // The synth is driven by the scheduler's own event list rather than by midi_buffer: a
     // transcription can name 35 instruments and MIDI has 16 channels, so the buffer the host sees
@@ -242,7 +242,7 @@ void Player::stopAudition()
         request, released, std::memory_order_release, std::memory_order_relaxed));
 }
 
-void Player::_renderAudition(const AuditionRequest& inRequest, bool inIsPlaying, int inNumSamples)
+void Player::_renderAudition(const AuditionRequest& inRequest, int inNumSamples)
 {
     const bool is_new = inRequest.count != mLastAuditionCount;
     mLastAuditionCount = inRequest.count;
@@ -251,7 +251,7 @@ void Player::_renderAudition(const AuditionRequest& inRequest, bool inIsPlaying,
         const bool is_released =
             !inRequest.isHeld && mNumAuditionedSamples >= MIN_AUDITION_SECONDS * mSampleRate;
 
-        if (is_new || inIsPlaying || is_released) {
+        if (is_new || is_released) {
             mAuditionedNote->isNoteOn = false;
             mSynth->handleEvent(*mAuditionedNote);
             mAuditionedNote.reset();
@@ -259,7 +259,7 @@ void Player::_renderAudition(const AuditionRequest& inRequest, bool inIsPlaying,
     }
 
     // Even if it was released already: a tap can be over before the audio thread sees it.
-    if (is_new && !inIsPlaying) {
+    if (is_new) {
         mAuditionedNote = SynthEvent {.sampleOffset = 0,
                                       .program = inRequest.program,
                                       .pitch = inRequest.pitch,

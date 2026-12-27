@@ -31,7 +31,7 @@ public:
 
     void changeListenerCallback(ChangeBroadcaster* source) override;
 
-    /** Sounds the note under the mouse until mouseUp, unless playing. Moves the playhead there if there is none. */
+    /** Sounds the note under the mouse until mouseUp. Moves the playhead there if there is none. */
     void mouseDown(const MouseEvent& event) override;
 
     void mouseUp(const MouseEvent& event) override;
@@ -114,7 +114,7 @@ private:
 
     void _stopAudition();
 
-    /** Lights the keys of the audible notes under the playhead while playing, or of the auditioned one. */
+    /** Lights the keys of the auditioned note and, while playing, of the audible ones under the playhead. */
     void _updateLitKeys();
 
     Colour _getLitKeyColour(int inProgram) const;

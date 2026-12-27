@@ -71,13 +71,8 @@ PianoRoll::PianoRoll(NeuralNoteAudioProcessor* inProcessor, Keyboard& keyboard, 
     addChildComponent(mNoteLabel);
 
     mKeyboard.onKeyPressed = [this](int inPitch) {
-        _stopAudition();
-
-        if (!mProcessor->getPlayer()->isPlaying()) {
-            _startAudition({.pitch = inPitch,
-                            .amplitude = FIXED_NOTE_AMPLITUDE,
-                            .program = InstrumentSynth::KEYBOARD_PROGRAM});
-        }
+        _startAudition(
+            {.pitch = inPitch, .amplitude = FIXED_NOTE_AMPLITUDE, .program = InstrumentSynth::KEYBOARD_PROGRAM});
     };
 
     mKeyboard.onKeyReleased = [this] { _stopAudition(); };
@@ -332,7 +327,9 @@ void PianoRoll::_updateLitKeys()
 
     if (mAuditionedNote.has_value()) {
         active_notes.emplace(mAuditionedNote->pitch, mAuditionedNote->program);
-    } else if (mProcessor->getPlayer()->isPlaying() && NnGlobalSettings::getKeysLitDuringPlayback()) {
+    }
+
+    if (mProcessor->getPlayer()->isPlaying() && NnGlobalSettings::getKeysLitDuringPlayback()) {
         const double time = mProcessor->getPlayer()->getPlayheadPositionSeconds();
 
         for (const NoteEvent& note: mProcessor->getTranscriptionManager()->getNoteEventVector()) {
@@ -410,10 +407,10 @@ void PianoRoll::mouseDown(const MouseEvent& event)
     _stopAudition();
     _updateHover(event.position);
 
-    if (!mHoveredNote.has_value()) {
-        mPlayhead.setPlayheadTime(_pixelToTime(static_cast<float>(event.x)));
-    } else if (!mProcessor->getPlayer()->isPlaying()) {
+    if (mHoveredNote.has_value()) {
         _startAudition(mHoveredNote->note);
+    } else {
+        mPlayhead.setPlayheadTime(_pixelToTime(static_cast<float>(event.x)));
     }
 }
 
@@ -438,11 +435,6 @@ void PianoRoll::mouseExit(const MouseEvent& event)
 
 void PianoRoll::_onVBlankCallback()
 {
-    // The player ends the note by itself when playback starts. This is for the lit key.
-    if (mProcessor->getPlayer()->isPlaying()) {
-        _stopAudition();
-    }
-
     _updateLitKeys();
 
     if (!mPlayhead.isVisible()) {
