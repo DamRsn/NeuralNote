@@ -75,6 +75,12 @@ public:
                       int inNumSamples,
                       float inGain);
 
+    /**
+     * Applies one event right away, ahead of those of the next processBlock. Its sample offset is
+     * ignored. Audio thread only.
+     */
+    void handleEvent(const SynthEvent& inEvent);
+
     /** Releases every sounding voice on every instrument, drums included. Audio thread only. */
     void allNotesOff();
 
@@ -152,8 +158,6 @@ private:
 
     /** Copies each instrument's window into mMeterMeanSquare. End of the block, audio thread. */
     void _publishMeters();
-
-    void _handleEvent(const SynthEvent& inEvent);
 
     // The soundfont every instrument's instance is a copy of. Never used to render.
     tsf* mFont = nullptr;

@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 
 #include <JuceHeader.h>
 
@@ -46,6 +47,15 @@ public:
 
     double getPlayheadPositionSeconds() const;
 
+    /**
+     * Plays one note on the internal synth until stopAudition, replacing the one before. Does nothing
+     * while the transport is playing, and ends if it starts. Not sent to the MIDI output. Message thread.
+     */
+    void startAudition(const NoteEvent& inNote);
+
+    /** Ends the note startAudition started, once it has lasted MIN_AUDITION_SECONDS. */
+    void stopAudition();
+
     SynthController* getSynthController() const;
 
     InstrumentSynth* getInstrumentSynth() const;
@@ -67,6 +77,9 @@ public:
 
 private:
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
+
+    /** Starts and ends the note startAudition asked for. Audio thread, before the synth's block. */
+    void _renderAudition(std::uint64_t inRequest, bool inIsPlaying, int inNumSamples);
 
     void _setGains(float inMix, float inMasterGainDb);
 
@@ -97,6 +110,22 @@ private:
     // A stop or a seek asking the synth to go quiet, consumed by the next block. Needed on top of
     // the scheduler's note-offs because the synth ignores those for drums, which are one-shot.
     std::atomic<bool> mShouldSilenceSynth = false;
+
+    // A trackpad tap goes down and up within a few milliseconds.
+    static constexpr double MIN_AUDITION_SECONDS = 0.2;
+
+    // The note to audition packed into one word, so that the audio thread always sees a whole one.
+    // Its layout is in the .cpp.
+    std::atomic<std::uint64_t> mAuditionRequest {0};
+    static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+
+    // Message thread only.
+    std::uint16_t mAuditionCount = 0;
+
+    // Audio thread only: the last request seen, and the note sounding because of it.
+    std::uint16_t mLastAudition = 0;
+    std::optional<SynthEvent> mAuditionedNote;
+    int mNumAuditionedSamples = 0;
 };
 
 #endif // Player_h

@@ -173,6 +173,7 @@ void TranscriptionManager::timerCallback()
 
     if (mNoteDynamicsChanged.exchange(false) && mProcessor->hasTranscription()) {
         _updatePostProcessing();
+        _repaintPianoRoll();
     }
 
     if (mJobFinished.exchange(false)) {

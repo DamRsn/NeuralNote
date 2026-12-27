@@ -219,7 +219,7 @@ void InstrumentSynth::processBlock(AudioBuffer<float>& ioBuffer,
             position = offset;
         }
 
-        _handleEvent(event);
+        handleEvent(event);
     }
 
     if (position < inNumSamples) {
@@ -327,7 +327,7 @@ float InstrumentSynth::getMeterMeanSquare(int inProgram) const
     return mMeterMeanSquare[static_cast<std::size_t>(inProgram)].load(std::memory_order_relaxed);
 }
 
-void InstrumentSynth::_handleEvent(const SynthEvent& inEvent)
+void InstrumentSynth::handleEvent(const SynthEvent& inEvent)
 {
     if (inEvent.program < 0 || inEvent.program >= NUM_INSTRUMENT_IDS) {
         return;

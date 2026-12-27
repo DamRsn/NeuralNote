@@ -5,6 +5,19 @@
 #include "Player.h"
 #include "PluginProcessor.h"
 
+#include <bit>
+#include <limits>
+
+namespace
+{
+// An audition request, from the lowest bit: velocity as a float (32), pitch (7), program (8), whether
+// the note is still held (1), and a count that tells a request from the one before (16).
+constexpr int AUDITION_PITCH_SHIFT = 32;
+constexpr int AUDITION_PROGRAM_SHIFT = 39;
+constexpr std::uint64_t AUDITION_HELD = std::uint64_t {1} << 47;
+constexpr int AUDITION_COUNT_SHIFT = 48;
+} // namespace
+
 Player::Player(NeuralNoteAudioProcessor* inProcessor)
     : mProcessor(inProcessor)
 {
@@ -77,6 +90,10 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         mWasOutputtingMidi = true;
     }
 
+    // Read before the flag below. A stop or a seek made before the request is then visible along with
+    // it, and cannot cut the note one block later.
+    const std::uint64_t audition_request = mAuditionRequest.load();
+
     if (mShouldSilenceSynth.exchange(false)) {
         // The scheduler's note-offs are not enough on their own: the synth deliberately ignores
         // them for drums, because a General MIDI kit is one-shot and honouring a note-off 10 ms
@@ -84,6 +101,8 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         // crash rings on through it.
         mSynth->allNotesOff();
     }
+
+    _renderAudition(audition_request, is_playing, inAudioBuffer.getNumSamples());
 
     // The synth is driven by the scheduler's own event list rather than by midi_buffer: a
     // transcription can name 35 instruments and MIDI has 16 channels, so the buffer the host sees
@@ -170,6 +189,7 @@ void Player::reset()
     mSynthController->reset();
     setPlayingState(false);
     mPlayheadTime = 0;
+    stopAudition();
 
     // The published value only, not the window behind it: this runs without the callback lock, so
     // the audio thread may be inside push(). The window drains itself over the next few blocks.
@@ -195,6 +215,58 @@ void Player::setPlayheadPositionSeconds(double inNewPosition)
         // A drum hit that started before the seek has no note-off the synth will act on, so it
         // would otherwise carry across the jump.
         mShouldSilenceSynth = true;
+    }
+}
+
+void Player::startAudition(const NoteEvent& inNote)
+{
+    jassert(inNote.pitch >= 0 && inNote.pitch < 128);
+    jassert(inNote.program >= 0 && inNote.program < NUM_INSTRUMENT_IDS);
+
+    mAuditionCount++;
+
+    mAuditionRequest = std::uint64_t {std::bit_cast<std::uint32_t>(static_cast<float>(inNote.amplitude))}
+                       | static_cast<std::uint64_t>(inNote.pitch) << AUDITION_PITCH_SHIFT
+                       | static_cast<std::uint64_t>(inNote.program) << AUDITION_PROGRAM_SHIFT | AUDITION_HELD
+                       | static_cast<std::uint64_t>(mAuditionCount) << AUDITION_COUNT_SHIFT;
+}
+
+void Player::stopAudition()
+{
+    mAuditionRequest &= ~AUDITION_HELD;
+}
+
+void Player::_renderAudition(std::uint64_t inRequest, bool inIsPlaying, int inNumSamples)
+{
+    const auto count = static_cast<std::uint16_t>(inRequest >> AUDITION_COUNT_SHIFT);
+    const bool is_new = count != mLastAudition;
+    mLastAudition = count;
+
+    if (mAuditionedNote.has_value()) {
+        const bool is_released =
+            (inRequest & AUDITION_HELD) == 0 && mNumAuditionedSamples >= MIN_AUDITION_SECONDS * mSampleRate;
+
+        if (is_new || inIsPlaying || is_released) {
+            mAuditionedNote->isNoteOn = false;
+            mSynth->handleEvent(*mAuditionedNote);
+            mAuditionedNote.reset();
+        }
+    }
+
+    // Even if it was released already: a tap can be over before the audio thread sees it.
+    if (is_new && !inIsPlaying) {
+        mAuditionedNote = SynthEvent {.sampleOffset = 0,
+                                      .program = static_cast<int>((inRequest >> AUDITION_PROGRAM_SHIFT) & 0xff),
+                                      .pitch = static_cast<int>((inRequest >> AUDITION_PITCH_SHIFT) & 0x7f),
+                                      .velocity = std::bit_cast<float>(static_cast<std::uint32_t>(inRequest)),
+                                      .isNoteOn = true};
+        mNumAuditionedSamples = 0;
+        mSynth->handleEvent(*mAuditionedNote);
+    }
+
+    if (mAuditionedNote.has_value()) {
+        mNumAuditionedSamples =
+            jmin(mNumAuditionedSamples, std::numeric_limits<int>::max() - inNumSamples) + inNumSamples;
     }
 }
 
