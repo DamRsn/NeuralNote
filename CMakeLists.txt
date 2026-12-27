@@ -210,7 +210,11 @@ target_compile_definitions(${BaseTargetName}
         JUCE_WEB_BROWSER=0
         # Without curl, JUCE's Linux networking only speaks plain HTTP, and model downloads are HTTPS.
         JUCE_USE_CURL=$<IF:$<PLATFORM_ID:Linux>,1,0>
-        JUCE_VST3_CAN_REPLACE_VST2=0)
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        # MP3 files are read with minimp3, and the other two are never read.
+        JUCE_USE_MP3AUDIOFORMAT=0
+        JUCE_USE_OPUS=0
+        JUCE_USE_WEBP=0)
 
 target_link_libraries(${BaseTargetName}
         PRIVATE

@@ -23,8 +23,8 @@ bool loadAudioFile(const juce::File& inFile, AudioBuffer<float>& outBuffer, doub
     std::unique_ptr<juce::AudioFormatReader> format_reader;
     format_reader.reset(audio_format_manager->createReaderFor(inFile));
 
-    // Verify format reader is not null
-    if (!format_reader)
+    // A WAV whose data chunk claims more bytes than the file has opens with no samples.
+    if (!format_reader || format_reader->lengthInSamples <= 0)
         return false;
 
     // Get properties of input audio
