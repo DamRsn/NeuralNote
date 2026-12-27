@@ -82,6 +82,7 @@ Sidebar::Sidebar(NeuralNoteAudioProcessor& inProcessor)
 {
     mViewport.setViewedComponent(&mStripList, false);
     mViewport.setScrollBarsShown(true, false);
+    mViewport.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, nn::colours::scrollbarThumb);
     mViewport.setTitle("Instrument mixer");
     addAndMakeVisible(mViewport);
 
