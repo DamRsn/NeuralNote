@@ -119,20 +119,42 @@ void Keyboard::setLitKeys(const LitKeys& inLitKeys)
 
 void Keyboard::mouseDown(const MouseEvent& inEvent)
 {
-    const int note = getNoteAndVelocityAtPosition(inEvent.position).note;
+    _setPressedKey(_getPlayableKeyAt(inEvent.position));
+}
 
-    if (note >= 0 && !mIsDimmed && onKeyPressed != nullptr) {
-        onKeyPressed(note);
-    }
+void Keyboard::mouseDrag(const MouseEvent& inEvent)
+{
+    _setPressedKey(_getPlayableKeyAt(inEvent.position));
 }
 
 void Keyboard::mouseUp(const MouseEvent& inEvent)
 {
     ignoreUnused(inEvent);
+    _setPressedKey(std::nullopt);
+}
 
-    if (onKeyReleased != nullptr) {
+void Keyboard::_setPressedKey(std::optional<int> inNote)
+{
+    if (inNote == mPressedKey) {
+        return;
+    }
+
+    mPressedKey = inNote;
+
+    if (mPressedKey.has_value()) {
+        if (onKeyPressed != nullptr) {
+            onKeyPressed(*mPressedKey);
+        }
+    } else if (onKeyReleased != nullptr) {
         onKeyReleased();
     }
+}
+
+std::optional<int> Keyboard::_getPlayableKeyAt(Point<float> inPosition)
+{
+    const int note = getNoteAndVelocityAtPosition(inPosition).note;
+
+    return note >= 0 && !mIsDimmed ? std::optional(note) : std::nullopt;
 }
 
 void Keyboard::_fillKey(Graphics& g, int inNote, Rectangle<float> inArea, Colour inUnlitColour) const
