@@ -104,22 +104,53 @@ void Keyboard::setDimmed(bool inIsDimmed)
     }
 }
 
-void Keyboard::setLitKey(int inNote, Colour inColour)
+void Keyboard::setLitKeys(const LitKeys& inLitKeys)
 {
-    mLitNote = inNote;
-    mLitColour = inColour;
-    repaint();
+    for (int note = getRangeStart(); note <= getRangeEnd(); note++) {
+        const auto index = static_cast<std::size_t>(note);
+
+        if (inLitKeys[index] != mLitKeys[index]) {
+            repaint(getRectangleForKey(note).getSmallestIntegerContainer());
+        }
+    }
+
+    mLitKeys = inLitKeys;
 }
 
-void Keyboard::clearLitKey()
+void Keyboard::mouseDown(const MouseEvent& inEvent)
 {
-    mLitNote.reset();
-    repaint();
+    const int note = getNoteAndVelocityAtPosition(inEvent.position).note;
+
+    if (note >= 0 && !mIsDimmed && onKeyPressed != nullptr) {
+        onKeyPressed(note);
+    }
 }
 
-Colour Keyboard::_litOr(int inNote, Colour inColour) const
+void Keyboard::mouseUp(const MouseEvent& inEvent)
 {
-    return mLitNote == inNote ? mLitColour : inColour;
+    ignoreUnused(inEvent);
+
+    if (onKeyReleased != nullptr) {
+        onKeyReleased();
+    }
+}
+
+void Keyboard::_fillKey(Graphics& g, int inNote, Rectangle<float> inArea, Colour inUnlitColour) const
+{
+    const auto& colours = mLitKeys[static_cast<std::size_t>(inNote)];
+
+    if (colours.empty()) {
+        g.setColour(inUnlitColour);
+        g.fillRect(inArea);
+        return;
+    }
+
+    const float part_width = inArea.getWidth() / static_cast<float>(colours.size());
+
+    for (const Colour& colour: colours) {
+        g.setColour(colour);
+        g.fillRect(inArea.removeFromLeft(part_width));
+    }
 }
 
 Colour Keyboard::_keyColour(Colour inColour) const
@@ -133,8 +164,8 @@ void Keyboard::drawWhiteKey(int midiNoteNumber, Graphics& g, Rectangle<float> ar
 {
     // A 1 px gap along the bottom edge, which is what separates one key from the next: the design
     // has no key outlines, so the background showing through is the only divider.
-    g.setColour(_litOr(midiNoteNumber, _keyColour(nn::colours::keyWhite)));
-    g.fillRect(area.withTrimmedBottom(1.0f).withTrimmedRight(1.0f));
+    _fillKey(
+        g, midiNoteNumber, area.withTrimmedBottom(1.0f).withTrimmedRight(1.0f), _keyColour(nn::colours::keyWhite));
 
     if (midiNoteNumber % 12 == 0) {
         const int octave_number = midiNoteNumber / 12 - 1;
@@ -149,8 +180,7 @@ void Keyboard::drawWhiteKey(int midiNoteNumber, Graphics& g, Rectangle<float> ar
 
 void Keyboard::drawBlackKey(int midiNoteNumber, Graphics& g, Rectangle<float> area)
 {
-    g.setColour(_litOr(midiNoteNumber, _keyColour(nn::colours::keyBlack)));
-    g.fillRect(area.withTrimmedBottom(1.0f));
+    _fillKey(g, midiNoteNumber, area.withTrimmedBottom(1.0f), _keyColour(nn::colours::keyBlack));
 }
 
 void Keyboard::drawUpDownButton(Graphics& g, int w, int h, bool isMouseOver, bool isButtonPressed, bool movesOctavesUp)

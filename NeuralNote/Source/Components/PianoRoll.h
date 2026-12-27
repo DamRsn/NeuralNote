@@ -45,6 +45,11 @@ public:
 
     void setZoomLevel(double inZoomLevel);
 
+    /** Whether a lit key is split into its instruments' colours, rather than all being of one colour. */
+    void setKeysLitPerInstrument(bool inPerInstrument) { mKeysLitPerInstrument = inPerInstrument; }
+
+    bool areKeysLitPerInstrument() const { return mKeysLitPerInstrument; }
+
     /** Hides the playhead while the transcribe button is the thing to look at. */
     void updateEnablements();
 
@@ -109,6 +114,11 @@ private:
 
     void _stopAudition();
 
+    /** Lights the keys of the audible notes under the playhead while playing, or of the auditioned one. */
+    void _updateLitKeys();
+
+    Colour _getLitKeyColour(int inProgram) const;
+
     /** Shades the stretch a running transcription has not reached yet. Nothing while idle. */
     void _drawTranscriptionFrontier(Graphics& g) const;
 
@@ -123,7 +133,9 @@ private:
     std::optional<HoveredNote> mHoveredNote;
     NoteInfoLabel mNoteLabel;
 
-    bool mIsAuditioning = false;
+    std::optional<NoteEvent> mAuditionedNote;
+
+    bool mKeysLitPerInstrument = true;
 
     VBlankAttachment mVBlankAttachment;
 

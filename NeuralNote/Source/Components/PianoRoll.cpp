@@ -4,6 +4,10 @@
 
 #include "PianoRoll.h"
 
+#include <set>
+#include <utility>
+
+#include "NnGlobalSettings.h"
 #include "NnLook.h"
 
 namespace
@@ -33,6 +37,12 @@ constexpr double DRUM_MIN_DRAWN_SECONDS = 0.1;
 /** How far the lane stripes fall back while there is nothing drawn on them. */
 constexpr float EMPTY_LANE_ALPHA = 0.55f;
 
+/** When a note ends on screen, which for a drum hit is later than in the transcription. */
+double getDrawnEndTime(const NoteEvent& inNote)
+{
+    return inNote.isDrum() ? std::max(inNote.endTime, inNote.startTime + DRUM_MIN_DRAWN_SECONDS) : inNote.endTime;
+}
+
 Colour shadeByVelocity(Colour inColour, double inAmplitude)
 {
     if (inAmplitude < FIXED_NOTE_AMPLITUDE) {
@@ -59,11 +69,26 @@ PianoRoll::PianoRoll(NeuralNoteAudioProcessor* inProcessor, Keyboard& keyboard, 
     mPlayhead.setDrawTriangle(false);
     addAndMakeVisible(mPlayhead);
     addChildComponent(mNoteLabel);
+
+    mKeyboard.onKeyPressed = [this](int inPitch) {
+        _stopAudition();
+
+        if (!mProcessor->getPlayer()->isPlaying()) {
+            _startAudition({.pitch = inPitch,
+                            .amplitude = FIXED_NOTE_AMPLITUDE,
+                            .program = InstrumentSynth::KEYBOARD_PROGRAM});
+        }
+    };
+
+    mKeyboard.onKeyReleased = [this] { _stopAudition(); };
 }
 
 PianoRoll::~PianoRoll()
 {
     _stopAudition();
+
+    mKeyboard.onKeyPressed = nullptr;
+    mKeyboard.onKeyReleased = nullptr;
 
     mProcessor->getInstrumentMixer()->removeChangeListener(this);
     mKeyboard.removeChangeListener(this);
@@ -195,11 +220,8 @@ std::optional<Rectangle<float>> PianoRoll::_getNoteBounds(const NoteEvent& inNot
         return std::nullopt;
     }
 
-    const double end_time =
-        inNote.isDrum() ? std::max(inNote.endTime, inNote.startTime + DRUM_MIN_DRAWN_SECONDS) : inNote.endTime;
-
     const float x = _timeToPixel(static_cast<float>(inNote.startTime));
-    const float width = std::max(1.0f, _timeToPixel(static_cast<float>(end_time)) - x - 1.0f);
+    const float width = std::max(1.0f, _timeToPixel(static_cast<float>(getDrawnEndTime(inNote))) - x - 1.0f);
 
     return Rectangle<float>(x, note_y, width, note_height);
 }
@@ -288,19 +310,65 @@ void PianoRoll::_placeNoteLabel(const HoveredNote& inHovered, Point<float> inMou
 void PianoRoll::_startAudition(const NoteEvent& inNote)
 {
     mProcessor->getPlayer()->startAudition(inNote);
-    mKeyboard.setLitKey(inNote.pitch, mProcessor->getInstrumentMixer()->colourForProgram(inNote.program));
-    mIsAuditioning = true;
+    mAuditionedNote = inNote;
+    _updateLitKeys();
 }
 
 void PianoRoll::_stopAudition()
 {
-    if (!mIsAuditioning) {
+    if (!mAuditionedNote.has_value()) {
         return;
     }
 
     mProcessor->getPlayer()->stopAudition();
-    mKeyboard.clearLitKey();
-    mIsAuditioning = false;
+    mAuditionedNote.reset();
+    _updateLitKeys();
+}
+
+void PianoRoll::_updateLitKeys()
+{
+    // Pitch, then program. Sorted, so that a key's colours keep their order from one frame to the next.
+    std::set<std::pair<int, int>> active_notes;
+
+    if (mAuditionedNote.has_value()) {
+        active_notes.emplace(mAuditionedNote->pitch, mAuditionedNote->program);
+    } else if (mProcessor->getPlayer()->isPlaying() && NnGlobalSettings::getKeysLitDuringPlayback()) {
+        const double time = mProcessor->getPlayer()->getPlayheadPositionSeconds();
+
+        for (const NoteEvent& note: mProcessor->getTranscriptionManager()->getNoteEventVector()) {
+            // The notes are sorted by start time.
+            if (note.startTime > time) {
+                break;
+            }
+
+            if (time < getDrawnEndTime(note) && mProcessor->getInstrumentMixer()->isAudible(note.program)) {
+                active_notes.emplace(note.pitch, note.program);
+            }
+        }
+    }
+
+    Keyboard::LitKeys lit_keys;
+
+    for (const auto& [pitch, program]: active_notes) {
+        auto& colours = lit_keys[static_cast<std::size_t>(pitch)];
+
+        if (mKeysLitPerInstrument || colours.empty()) {
+            colours.push_back(_getLitKeyColour(program));
+        }
+    }
+
+    mKeyboard.setLitKeys(lit_keys);
+}
+
+Colour PianoRoll::_getLitKeyColour(int inProgram) const
+{
+    if (!mKeysLitPerInstrument) {
+        return nn::colours::accent;
+    }
+
+    return inProgram == InstrumentSynth::KEYBOARD_PROGRAM
+               ? instrumentColourForGroup(msl::InstrumentGroup::AcousticPiano)
+               : mProcessor->getInstrumentMixer()->colourForProgram(inProgram);
 }
 
 void PianoRoll::_drawTranscriptionFrontier(Graphics& g) const
@@ -371,9 +439,11 @@ void PianoRoll::mouseExit(const MouseEvent& event)
 void PianoRoll::_onVBlankCallback()
 {
     // The player ends the note by itself when playback starts. This is for the lit key.
-    if (mIsAuditioning && mProcessor->getPlayer()->isPlaying()) {
+    if (mProcessor->getPlayer()->isPlaying()) {
         _stopAudition();
     }
+
+    _updateLitKeys();
 
     if (!mPlayhead.isVisible()) {
         return;
