@@ -7,6 +7,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <JuceHeader.h>
@@ -44,13 +45,18 @@ public:
     /** Replaces the lit keys, and repaints those that changed. */
     void setLitKeys(const LitKeys& inLitKeys);
 
-    /** Called with the MIDI note of the key the mouse goes down on, unless the keys are dimmed. */
+    /**
+     * Called with the MIDI note of the key the mouse goes down on, then of each one it is dragged to
+     * without a release in between. Not while the keys are dimmed.
+     */
     std::function<void(int)> onKeyPressed;
 
-    /** Called when the mouse goes up again. */
+    /** Called when the mouse goes up, or is dragged off the keys. */
     std::function<void()> onKeyReleased;
 
     void mouseDown(const MouseEvent& inEvent) override;
+
+    void mouseDrag(const MouseEvent& inEvent) override;
 
     void mouseUp(const MouseEvent& inEvent) override;
 
@@ -77,12 +83,20 @@ private:
 
     Colour _keyColour(Colour inColour) const;
 
+    /** Makes one key the pressed one, or none, and reports it if that is a change. */
+    void _setPressedKey(std::optional<int> inNote);
+
+    /** @return The key at a position, if there is one and the keys are not dimmed. */
+    std::optional<int> _getPlayableKeyAt(Point<float> inPosition);
+
     /** Fills a key with the colours it is lit in, or with inUnlitColour. */
     void _fillKey(Graphics& g, int inNote, Rectangle<float> inArea, Colour inUnlitColour) const;
 
     bool mIsDimmed = false;
 
     LitKeys mLitKeys;
+
+    std::optional<int> mPressedKey;
 };
 
 #endif // Keyboard_h
