@@ -5,18 +5,7 @@
 #include "Player.h"
 #include "PluginProcessor.h"
 
-#include <bit>
 #include <limits>
-
-namespace
-{
-// An audition request, from the lowest bit: velocity as a float (32), pitch (7), program (8), whether
-// the note is still held (1), and a count that tells a request from the one before (16).
-constexpr int AUDITION_PITCH_SHIFT = 32;
-constexpr int AUDITION_PROGRAM_SHIFT = 39;
-constexpr std::uint64_t AUDITION_HELD = std::uint64_t {1} << 47;
-constexpr int AUDITION_COUNT_SHIFT = 48;
-} // namespace
 
 Player::Player(NeuralNoteAudioProcessor* inProcessor)
     : mProcessor(inProcessor)
@@ -92,7 +81,7 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
 
     // Read before the flag below. A stop or a seek made before the request is then visible along with
     // it, and cannot cut the note one block later.
-    const std::uint64_t audition_request = mAuditionRequest.load();
+    const AuditionRequest audition_request = mAuditionRequest.load();
 
     if (mShouldSilenceSynth.exchange(false)) {
         // The scheduler's note-offs are not enough on their own: the synth deliberately ignores
@@ -225,26 +214,33 @@ void Player::startAudition(const NoteEvent& inNote)
 
     mAuditionCount++;
 
-    mAuditionRequest = std::uint64_t {std::bit_cast<std::uint32_t>(static_cast<float>(inNote.amplitude))}
-                       | static_cast<std::uint64_t>(inNote.pitch) << AUDITION_PITCH_SHIFT
-                       | static_cast<std::uint64_t>(inNote.program) << AUDITION_PROGRAM_SHIFT | AUDITION_HELD
-                       | static_cast<std::uint64_t>(mAuditionCount) << AUDITION_COUNT_SHIFT;
+    mAuditionRequest = AuditionRequest {.velocity = static_cast<float>(inNote.amplitude),
+                                        .pitch = static_cast<std::uint8_t>(inNote.pitch),
+                                        .program = static_cast<std::uint8_t>(inNote.program),
+                                        .count = mAuditionCount,
+                                        .isHeld = true};
 }
 
 void Player::stopAudition()
 {
-    mAuditionRequest &= ~AUDITION_HELD;
+    AuditionRequest request = mAuditionRequest.load();
+    AuditionRequest released;
+
+    // Tries again if the request changed in between, so that this never brings an older one back.
+    do {
+        released = request;
+        released.isHeld = false;
+    } while (!mAuditionRequest.compare_exchange_weak(request, released));
 }
 
-void Player::_renderAudition(std::uint64_t inRequest, bool inIsPlaying, int inNumSamples)
+void Player::_renderAudition(const AuditionRequest& inRequest, bool inIsPlaying, int inNumSamples)
 {
-    const auto count = static_cast<std::uint16_t>(inRequest >> AUDITION_COUNT_SHIFT);
-    const bool is_new = count != mLastAudition;
-    mLastAudition = count;
+    const bool is_new = inRequest.count != mLastAuditionCount;
+    mLastAuditionCount = inRequest.count;
 
     if (mAuditionedNote.has_value()) {
         const bool is_released =
-            (inRequest & AUDITION_HELD) == 0 && mNumAuditionedSamples >= MIN_AUDITION_SECONDS * mSampleRate;
+            !inRequest.isHeld && mNumAuditionedSamples >= MIN_AUDITION_SECONDS * mSampleRate;
 
         if (is_new || inIsPlaying || is_released) {
             mAuditionedNote->isNoteOn = false;
@@ -256,9 +252,9 @@ void Player::_renderAudition(std::uint64_t inRequest, bool inIsPlaying, int inNu
     // Even if it was released already: a tap can be over before the audio thread sees it.
     if (is_new && !inIsPlaying) {
         mAuditionedNote = SynthEvent {.sampleOffset = 0,
-                                      .program = static_cast<int>((inRequest >> AUDITION_PROGRAM_SHIFT) & 0xff),
-                                      .pitch = static_cast<int>((inRequest >> AUDITION_PITCH_SHIFT) & 0x7f),
-                                      .velocity = std::bit_cast<float>(static_cast<std::uint32_t>(inRequest)),
+                                      .program = inRequest.program,
+                                      .pitch = inRequest.pitch,
+                                      .velocity = inRequest.velocity,
                                       .isNoteOn = true};
         mNumAuditionedSamples = 0;
         mSynth->handleEvent(*mAuditionedNote);
