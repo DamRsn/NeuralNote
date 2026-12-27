@@ -76,10 +76,23 @@ public:
     void saveStateToValueTree();
 
 private:
+    /** The note to audition, small enough for the audio thread to read it whole from one atomic. */
+    struct AuditionRequest {
+        float velocity = 0.0f;
+        std::uint8_t pitch = 0;
+        std::uint8_t program = 0;
+        std::uint8_t count = 0; // Tells a request from the one before, even for the same note.
+        bool isHeld = false;
+    };
+
+    // compare_exchange compares bytes, so there must be no padding among them.
+    static_assert(sizeof(AuditionRequest) == 8);
+    static_assert(std::atomic<AuditionRequest>::is_always_lock_free);
+
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
 
     /** Starts and ends the note startAudition asked for. Audio thread, before the synth's block. */
-    void _renderAudition(std::uint64_t inRequest, bool inIsPlaying, int inNumSamples);
+    void _renderAudition(const AuditionRequest& inRequest, bool inIsPlaying, int inNumSamples);
 
     void _setGains(float inMix, float inMasterGainDb);
 
@@ -114,16 +127,13 @@ private:
     // A trackpad tap goes down and up within a few milliseconds.
     static constexpr double MIN_AUDITION_SECONDS = 0.2;
 
-    // The note to audition packed into one word, so that the audio thread always sees a whole one.
-    // Its layout is in the .cpp.
-    std::atomic<std::uint64_t> mAuditionRequest {0};
-    static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+    std::atomic<AuditionRequest> mAuditionRequest {AuditionRequest {}};
 
     // Message thread only.
-    std::uint16_t mAuditionCount = 0;
+    std::uint8_t mAuditionCount = 0;
 
-    // Audio thread only: the last request seen, and the note sounding because of it.
-    std::uint16_t mLastAudition = 0;
+    // Audio thread only: the count of the last request seen, and the note sounding because of it.
+    std::uint8_t mLastAuditionCount = 0;
     std::optional<SynthEvent> mAuditionedNote;
     int mNumAuditionedSamples = 0;
 };
