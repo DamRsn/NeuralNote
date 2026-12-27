@@ -6,6 +6,7 @@
 #define PianoRoll_h
 
 #include <optional>
+#include <span>
 
 #include <JuceHeader.h>
 
@@ -99,6 +100,9 @@ private:
     /** @return Where a note is drawn, or nothing if it is not. */
     std::optional<Rectangle<float>> _getNoteBounds(const NoteEvent& inNote) const;
 
+    /** @return The notes that can be on screen at a time: all those that are, and a few around. */
+    std::span<const NoteEvent> _getNotesNear(double inTime) const;
+
     /** @return The note drawn at a position, the topmost one among audible notes and then among muted ones. */
     std::optional<HoveredNote> _findNoteAt(Point<float> inPosition) const;
 
@@ -129,6 +133,9 @@ private:
     NeuralNoteAudioProcessor* mProcessor;
 
     Playhead mPlayhead;
+
+    /** Length on screen of the longest note, in seconds. */
+    double mLongestNoteSeconds = 0.0;
 
     std::optional<HoveredNote> mHoveredNote;
     NoteInfoLabel mNoteLabel;

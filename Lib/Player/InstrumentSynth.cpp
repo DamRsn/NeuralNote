@@ -108,7 +108,7 @@ void InstrumentSynth::ensureInstrument(int inProgram)
 {
     jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
 
-    if (!isReady() || mIndexForProgram[static_cast<std::size_t>(inProgram)] >= 0) {
+    if (!isReady() || hasInstrument(inProgram)) {
         return;
     }
 
@@ -153,6 +153,11 @@ void InstrumentSynth::ensureInstrument(int inProgram)
 
     mIndexForProgram[static_cast<std::size_t>(inProgram)] = static_cast<int>(mInstruments.size());
     mInstruments.push_back(std::move(instrument));
+}
+
+bool InstrumentSynth::hasInstrument(int inProgram) const
+{
+    return mIndexForProgram[static_cast<std::size_t>(inProgram)] >= 0;
 }
 
 void InstrumentSynth::reset()

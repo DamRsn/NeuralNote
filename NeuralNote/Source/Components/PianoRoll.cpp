@@ -4,6 +4,7 @@
 
 #include "PianoRoll.h"
 
+#include <algorithm>
 #include <set>
 #include <utility>
 
@@ -104,7 +105,12 @@ void PianoRoll::setZoomLevel(double inZoomLevel)
 
 void PianoRoll::notesChanged()
 {
-    _stopAudition();
+    mLongestNoteSeconds = 0.0;
+
+    for (const NoteEvent& note: mProcessor->getTranscriptionManager()->getNoteEventVector()) {
+        mLongestNoteSeconds = std::max(mLongestNoteSeconds, getDrawnEndTime(note) - note.startTime);
+    }
+
     _refreshHover();
     repaint();
 }
@@ -221,6 +227,20 @@ std::optional<Rectangle<float>> PianoRoll::_getNoteBounds(const NoteEvent& inNot
     return Rectangle<float>(x, note_y, width, note_height);
 }
 
+std::span<const NoteEvent> PianoRoll::_getNotesNear(double inTime) const
+{
+    // Sorted by start time.
+    const auto& notes = mProcessor->getTranscriptionManager()->getNoteEventVector();
+
+    // One more pixel, as that is the least a note is drawn with.
+    const double earliest_start = inTime - mLongestNoteSeconds - static_cast<double>(_pixelToTime(1.0f));
+
+    const auto first = std::ranges::lower_bound(notes, earliest_start, {}, &NoteEvent::startTime);
+    const auto end = std::ranges::upper_bound(first, notes.end(), inTime, {}, &NoteEvent::startTime);
+
+    return {first, end};
+}
+
 std::optional<PianoRoll::HoveredNote> PianoRoll::_findNoteAt(Point<float> inPosition) const
 {
     if (!mProcessor->canPlay()) {
@@ -228,7 +248,7 @@ std::optional<PianoRoll::HoveredNote> PianoRoll::_findNoteAt(Point<float> inPosi
     }
 
     const InstrumentMixer* mixer = mProcessor->getInstrumentMixer();
-    const auto& notes = mProcessor->getTranscriptionManager()->getNoteEventVector();
+    const auto notes = _getNotesNear(static_cast<double>(_pixelToTime(inPosition.x)));
     std::optional<HoveredNote> muted_note;
 
     // Backwards, as the last note drawn is the one on top.
@@ -332,12 +352,7 @@ void PianoRoll::_updateLitKeys()
     if (mProcessor->getPlayer()->isPlaying() && NnGlobalSettings::getKeysLitDuringPlayback()) {
         const double time = mProcessor->getPlayer()->getPlayheadPositionSeconds();
 
-        for (const NoteEvent& note: mProcessor->getTranscriptionManager()->getNoteEventVector()) {
-            // The notes are sorted by start time.
-            if (note.startTime > time) {
-                break;
-            }
-
+        for (const NoteEvent& note: _getNotesNear(time)) {
             if (time < getDrawnEndTime(note) && mProcessor->getInstrumentMixer()->isAudible(note.program)) {
                 active_notes.emplace(note.pitch, note.program);
             }

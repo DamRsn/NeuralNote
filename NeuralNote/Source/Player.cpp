@@ -5,8 +5,6 @@
 #include "Player.h"
 #include "PluginProcessor.h"
 
-#include <limits>
-
 Player::Player(NeuralNoteAudioProcessor* inProcessor)
     : mProcessor(inProcessor)
 {
@@ -212,8 +210,8 @@ void Player::startAudition(const NoteEvent& inNote)
     jassert(inNote.pitch >= 0 && inNote.pitch < 128);
     jassert(inNote.program >= 0 && inNote.program < InstrumentSynth::NUM_PROGRAMS);
 
-    {
-        // Under the callback lock, as a first note adds to the list the audio thread walks.
+    if (!mSynth->hasInstrument(inNote.program)) {
+        // Under the callback lock, as this adds to the list the audio thread walks.
         const ScopedLock sl(mProcessor->getCallbackLock());
         mSynth->ensureInstrument(inNote.program);
     }
@@ -248,8 +246,7 @@ void Player::_renderAudition(const AuditionRequest& inRequest, int inNumSamples)
     mLastAuditionCount = inRequest.count;
 
     if (mAuditionedNote.has_value()) {
-        const bool is_released =
-            !inRequest.isHeld && mNumAuditionedSamples >= MIN_AUDITION_SECONDS * mSampleRate;
+        const bool is_released = !inRequest.isHeld && mNumAuditionSamplesLeft == 0;
 
         if (is_new || is_released) {
             mAuditionedNote->isNoteOn = false;
@@ -265,14 +262,11 @@ void Player::_renderAudition(const AuditionRequest& inRequest, int inNumSamples)
                                       .pitch = inRequest.pitch,
                                       .velocity = inRequest.velocity,
                                       .isNoteOn = true};
-        mNumAuditionedSamples = 0;
+        mNumAuditionSamplesLeft = roundToInt(MIN_AUDITION_SECONDS * mSampleRate);
         mSynth->handleEvent(*mAuditionedNote);
     }
 
-    if (mAuditionedNote.has_value()) {
-        mNumAuditionedSamples =
-            jmin(mNumAuditionedSamples, std::numeric_limits<int>::max() - inNumSamples) + inNumSamples;
-    }
+    mNumAuditionSamplesLeft = jmax(0, mNumAuditionSamplesLeft - inNumSamples);
 }
 
 SynthController* Player::getSynthController() const

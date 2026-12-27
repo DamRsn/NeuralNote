@@ -64,6 +64,9 @@ public:
      */
     void ensureInstrument(int inProgram);
 
+    /** @return Whether inProgram has its tsf instance already. Message thread, no lock needed. */
+    bool hasInstrument(int inProgram) const;
+
     /** Drops every instrument. Message thread, with the audio callback held off. */
     void reset();
 
