@@ -17,6 +17,7 @@ namespace
     const char* MODEL_SIZE_KEY = "modelSize";
     const char* EDITOR_SCALE_KEY = "editorScale";
     const char* TOOLTIPS_VISIBLE_KEY = "tooltipsVisible";
+    const char* KEYS_LIT_DURING_PLAYBACK_KEY = "keysLitDuringPlayback";
     const char* COMPUTE_DEVICE_KEY = "computeDevice";
     const char* COMPUTE_DEVICE_ORDINAL_KEY = "computeDeviceOrdinal";
     const char* CRASH_REPORTS_ENABLED_KEY = "crashReportsEnabled";
@@ -87,6 +88,7 @@ namespace
         props.setValue(MODEL_SIZE_KEY, modelSizeToString(getModelSize()));
         props.setValue(EDITOR_SCALE_KEY, getEditorScale());
         props.setValue(TOOLTIPS_VISIBLE_KEY, getTooltipsVisible());
+        props.setValue(KEYS_LIT_DURING_PLAYBACK_KEY, getKeysLitDuringPlayback());
 
         const ComputeDeviceChoice device = getComputeDevice();
         props.setValue(COMPUTE_DEVICE_KEY, juce::String(device.name));
@@ -137,6 +139,17 @@ bool getTooltipsVisible()
 void setTooltipsVisible(bool inVisible)
 {
     properties().setValue(TOOLTIPS_VISIBLE_KEY, inVisible);
+    _saveAllSettings();
+}
+
+bool getKeysLitDuringPlayback()
+{
+    return properties().getBoolValue(KEYS_LIT_DURING_PLAYBACK_KEY, true);
+}
+
+void setKeysLitDuringPlayback(bool inLit)
+{
+    properties().setValue(KEYS_LIT_DURING_PLAYBACK_KEY, inLit);
     _saveAllSettings();
 }
 

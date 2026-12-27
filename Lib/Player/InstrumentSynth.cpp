@@ -23,6 +23,8 @@ constexpr double GAIN_RAMP_SECONDS = 0.01;
 constexpr int DRUM_BANK = 128;
 constexpr int DRUM_PRESET = 0;
 
+constexpr int PIANO_PRESET = 0;
+
 /**
  * tsf's own note gain is the velocity itself: half the velocity is 6 dB down. General MIDI expects its
  * square, 12 dB down. This is the missing factor, relative to FIXED_NOTE_AMPLITUDE so that a note at
@@ -43,7 +45,7 @@ InstrumentSynth::Instrument::~Instrument()
 InstrumentSynth::InstrumentSynth()
 {
     mIndexForProgram.fill(-1);
-    mInstruments.reserve(NUM_INSTRUMENT_IDS);
+    mInstruments.reserve(NUM_PROGRAMS);
 
     // Off the message thread: ~13 MB of Vorbis to decode, half a second on an M1 Pro, and doing it
     // in the constructor would stall a DAW's plugin scan. Nothing can play until a transcription
@@ -104,14 +106,15 @@ void InstrumentSynth::prepareToPlay(double inSampleRate, int inSamplesPerBlock)
 
 void InstrumentSynth::ensureInstrument(int inProgram)
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
 
     if (!isReady() || mIndexForProgram[static_cast<std::size_t>(inProgram)] >= 0) {
         return;
     }
 
-    const int preset_index = inProgram == msl::DRUM_PROGRAM ? tsf_get_presetindex(mFont, DRUM_BANK, DRUM_PRESET)
-                                                            : tsf_get_presetindex(mFont, 0, inProgram);
+    const int preset_index = inProgram == msl::DRUM_PROGRAM   ? tsf_get_presetindex(mFont, DRUM_BANK, DRUM_PRESET)
+                             : inProgram == KEYBOARD_PROGRAM ? tsf_get_presetindex(mFont, 0, PIANO_PRESET)
+                                                             : tsf_get_presetindex(mFont, 0, inProgram);
 
     if (preset_index < 0) {
         // The bundled soundfont holds a preset for every program the model emits, so this is a
@@ -270,7 +273,8 @@ void InstrumentSynth::_updateGainTargets()
         // Solo is derived here rather than stored as "the others are muted": otherwise unsoloing
         // has to remember what was muted beforehand, and that memory drifts out of sync with the
         // mute state the moment both are touched.
-        const bool audible = !params.muted && (!any_solo || params.soloed);
+        const bool audible =
+            instrument->program == KEYBOARD_PROGRAM || (!params.muted && (!any_solo || params.soloed));
 
         instrument->gain.setTargetValue(audible ? Decibels::decibelsToGain(params.gainDb, MIN_INF_GAIN_DB) : 0.0f);
     }
@@ -322,14 +326,14 @@ void InstrumentSynth::_publishMeters()
 
 float InstrumentSynth::getMeterMeanSquare(int inProgram) const
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
 
     return mMeterMeanSquare[static_cast<std::size_t>(inProgram)].load(std::memory_order_relaxed);
 }
 
 void InstrumentSynth::handleEvent(const SynthEvent& inEvent)
 {
-    if (inEvent.program < 0 || inEvent.program >= NUM_INSTRUMENT_IDS) {
+    if (inEvent.program < 0 || inEvent.program >= NUM_PROGRAMS) {
         return;
     }
 
@@ -384,37 +388,37 @@ void InstrumentSynth::allNotesOff()
 
 void InstrumentSynth::setGainDb(int inProgram, float inGainDb)
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
     mParams[static_cast<std::size_t>(inProgram)].gainDb.store(std::clamp(inGainDb, MIN_INF_GAIN_DB, MAX_GAIN_DB),
                                                               std::memory_order_relaxed);
 }
 
 void InstrumentSynth::setMuted(int inProgram, bool inMuted)
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
     mParams[static_cast<std::size_t>(inProgram)].muted.store(inMuted, std::memory_order_relaxed);
 }
 
 void InstrumentSynth::setSoloed(int inProgram, bool inSoloed)
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
     mParams[static_cast<std::size_t>(inProgram)].soloed.store(inSoloed, std::memory_order_relaxed);
 }
 
 float InstrumentSynth::getGainDb(int inProgram) const
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
     return mParams[static_cast<std::size_t>(inProgram)].gainDb.load(std::memory_order_relaxed);
 }
 
 bool InstrumentSynth::isMuted(int inProgram) const
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
     return mParams[static_cast<std::size_t>(inProgram)].muted.load(std::memory_order_relaxed);
 }
 
 bool InstrumentSynth::isSoloed(int inProgram) const
 {
-    jassert(inProgram >= 0 && inProgram < NUM_INSTRUMENT_IDS);
+    jassert(inProgram >= 0 && inProgram < NUM_PROGRAMS);
     return mParams[static_cast<std::size_t>(inProgram)].soloed.load(std::memory_order_relaxed);
 }

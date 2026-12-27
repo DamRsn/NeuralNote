@@ -50,6 +50,7 @@ public:
     /**
      * Plays one note on the internal synth until stopAudition, replacing the one before. Does nothing
      * while the transport is playing, and ends if it starts. Not sent to the MIDI output. Message thread.
+     * @param inNote Its program can also be InstrumentSynth::KEYBOARD_PROGRAM.
      */
     void startAudition(const NoteEvent& inNote);
 

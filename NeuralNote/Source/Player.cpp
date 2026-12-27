@@ -210,7 +210,13 @@ void Player::setPlayheadPositionSeconds(double inNewPosition)
 void Player::startAudition(const NoteEvent& inNote)
 {
     jassert(inNote.pitch >= 0 && inNote.pitch < 128);
-    jassert(inNote.program >= 0 && inNote.program < NUM_INSTRUMENT_IDS);
+    jassert(inNote.program >= 0 && inNote.program < InstrumentSynth::NUM_PROGRAMS);
+
+    {
+        // Under the callback lock, as a first note adds to the list the audio thread walks.
+        const ScopedLock sl(mProcessor->getCallbackLock());
+        mSynth->ensureInstrument(inNote.program);
+    }
 
     mAuditionCount++;
 

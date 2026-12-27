@@ -51,6 +51,10 @@ void setEditorScale(double inScale);
 bool getTooltipsVisible();
 void setTooltipsVisible(bool inVisible);
 
+/** Whether the piano roll's keyboard shows the notes being played. On by default. */
+bool getKeysLitDuringPlayback();
+void setKeysLitDuringPlayback(bool inLit);
+
 ComputeDeviceChoice getComputeDevice();
 void setComputeDevice(const ComputeDeviceChoice& inChoice);
 
