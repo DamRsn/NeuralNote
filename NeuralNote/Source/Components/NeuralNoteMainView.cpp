@@ -368,26 +368,13 @@ void NeuralNoteMainView::_buildSettingsMenu()
     });
     mSettingsMenu->addItem(tooltip_visibility_item);
 
-    auto lit_keys_item = PopupMenu::Item("Light up keys during playback");
-    lit_keys_item.setID(++item_id);
-    mSettingsMenuItemsShouldBeTicked.emplace_back(lit_keys_item.itemID,
-                                                  [] { return NnGlobalSettings::getKeysLitDuringPlayback(); });
-    lit_keys_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
-    lit_keys_item.setAction([this] {
-        NnGlobalSettings::setKeysLitDuringPlayback(!NnGlobalSettings::getKeysLitDuringPlayback());
-        _refreshSettingsMenu();
-    });
-    mSettingsMenu->addItem(lit_keys_item);
-
     auto key_colours_item = PopupMenu::Item("Light up keys in instrument colours");
     key_colours_item.setID(++item_id);
-    mSettingsMenuItemsShouldBeTicked.emplace_back(key_colours_item.itemID, [this] {
-        return mVisualizationPanel.getCombinedAudioMidiRegion().getPianoRoll()->areKeysLitPerInstrument();
-    });
+    mSettingsMenuItemsShouldBeTicked.emplace_back(key_colours_item.itemID,
+                                                  [] { return NnGlobalSettings::getKeysLitPerInstrument(); });
     key_colours_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
     key_colours_item.setAction([this] {
-        auto* piano_roll = mVisualizationPanel.getCombinedAudioMidiRegion().getPianoRoll();
-        piano_roll->setKeysLitPerInstrument(!piano_roll->areKeysLitPerInstrument());
+        NnGlobalSettings::setKeysLitPerInstrument(!NnGlobalSettings::getKeysLitPerInstrument());
         _refreshSettingsMenu();
     });
     mSettingsMenu->addItem(key_colours_item);

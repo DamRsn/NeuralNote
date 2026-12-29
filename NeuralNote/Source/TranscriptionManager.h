@@ -232,7 +232,6 @@ private:
     bool mDidCatchUpSynthInstruments = false;
 
     ThreadPool mThreadPool;
-    std::function<void()> mJobLambda;
 };
 
 #endif //TranscriptionManager_h

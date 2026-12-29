@@ -186,8 +186,7 @@ void Keyboard::drawWhiteKey(int midiNoteNumber, Graphics& g, Rectangle<float> ar
 {
     // A 1 px gap along the bottom edge, which is what separates one key from the next: the design
     // has no key outlines, so the background showing through is the only divider.
-    _fillKey(
-        g, midiNoteNumber, area.withTrimmedBottom(1.0f).withTrimmedRight(1.0f), _keyColour(nn::colours::keyWhite));
+    _fillKey(g, midiNoteNumber, area.withTrimmedBottom(1.0f).withTrimmedRight(1.0f), _keyColour(nn::colours::keyWhite));
 
     if (midiNoteNumber % 12 == 0) {
         const int octave_number = midiNoteNumber / 12 - 1;

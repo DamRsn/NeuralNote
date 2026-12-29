@@ -23,6 +23,8 @@ constexpr double GAIN_RAMP_SECONDS = 0.01;
 constexpr int DRUM_BANK = 128;
 constexpr int DRUM_PRESET = 0;
 
+// GM program 0 in the melodic bank: Acoustic Grand Piano.
+constexpr int MELODIC_BANK = 0;
 constexpr int PIANO_PRESET = 0;
 
 /**
@@ -112,9 +114,9 @@ void InstrumentSynth::ensureInstrument(int inProgram)
         return;
     }
 
-    const int preset_index = inProgram == msl::DRUM_PROGRAM   ? tsf_get_presetindex(mFont, DRUM_BANK, DRUM_PRESET)
-                             : inProgram == KEYBOARD_PROGRAM ? tsf_get_presetindex(mFont, 0, PIANO_PRESET)
-                                                             : tsf_get_presetindex(mFont, 0, inProgram);
+    const int preset_index = inProgram == msl::DRUM_PROGRAM  ? tsf_get_presetindex(mFont, DRUM_BANK, DRUM_PRESET)
+                             : inProgram == KEYBOARD_PROGRAM ? tsf_get_presetindex(mFont, MELODIC_BANK, PIANO_PRESET)
+                                                             : tsf_get_presetindex(mFont, MELODIC_BANK, inProgram);
 
     if (preset_index < 0) {
         // The bundled soundfont holds a preset for every program the model emits, so this is a
@@ -278,8 +280,7 @@ void InstrumentSynth::_updateGainTargets()
         // Solo is derived here rather than stored as "the others are muted": otherwise unsoloing
         // has to remember what was muted beforehand, and that memory drifts out of sync with the
         // mute state the moment both are touched.
-        const bool audible =
-            instrument->program == KEYBOARD_PROGRAM || (!params.muted && (!any_solo || params.soloed));
+        const bool audible = instrument->program == KEYBOARD_PROGRAM || (!params.muted && (!any_solo || params.soloed));
 
         instrument->gain.setTargetValue(audible ? Decibels::decibelsToGain(params.gainDb, MIN_INF_GAIN_DB) : 0.0f);
     }

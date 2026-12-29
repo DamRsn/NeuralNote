@@ -21,6 +21,7 @@ Player::Player(NeuralNoteAudioProcessor* inProcessor)
 
 Player::~Player()
 {
+    stopTimer();
     mProcessor->removeListenerFromStateValueTree(this);
 }
 
@@ -89,7 +90,7 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         mSynth->allNotesOff();
     }
 
-    _renderAudition(audition_request, inAudioBuffer.getNumSamples());
+    _renderAudition(audition_request);
 
     // The synth is driven by the scheduler's own event list rather than by midi_buffer: a
     // transcription can name 35 instruments and MIDI has 16 channels, so the buffer the host sees
@@ -176,7 +177,11 @@ void Player::reset()
     mSynthController->reset();
     setPlayingState(false);
     mPlayheadTime = 0;
-    stopAudition();
+
+    // A host can restore a state from another thread. A note held meanwhile ends when the mouse is released.
+    if (MessageManager::existsAndIsCurrentThread()) {
+        stopAudition();
+    }
 
     // The published value only, not the window behind it: this runs without the callback lock, so
     // the audio thread may be inside push(). The window drains itself over the next few blocks.
@@ -216,57 +221,76 @@ void Player::startAudition(const NoteEvent& inNote)
         mSynth->ensureInstrument(inNote.program);
     }
 
-    mAuditionCount++;
+    mAudition = {.velocity = static_cast<float>(inNote.amplitude),
+                 .pitch = static_cast<std::uint8_t>(inNote.pitch),
+                 .program = static_cast<std::uint8_t>(inNote.program),
+                 .count = static_cast<std::uint8_t>(mAudition.count + 1)};
 
-    const AuditionRequest request {.velocity = static_cast<float>(inNote.amplitude),
-                                   .pitch = static_cast<std::uint8_t>(inNote.pitch),
-                                   .program = static_cast<std::uint8_t>(inNote.program),
-                                   .count = mAuditionCount,
-                                   .isHeld = true};
-
-    mAuditionRequest.store(request, std::memory_order_release);
+    mAuditionStartMs = Time::getMillisecondCounter();
+    mIsAuditionPressed = true;
+    _updateAudition();
 }
 
 void Player::stopAudition()
 {
-    AuditionRequest request = mAuditionRequest.load(std::memory_order_relaxed);
-    AuditionRequest released;
-
-    // Tries again if the request changed in between, so that this never brings an older one back.
-    do {
-        released = request;
-        released.isHeld = false;
-    } while (!mAuditionRequest.compare_exchange_weak(
-        request, released, std::memory_order_release, std::memory_order_relaxed));
+    mIsAuditionPressed = false;
+    _updateAudition();
 }
 
-void Player::_renderAudition(const AuditionRequest& inRequest, int inNumSamples)
+void Player::timerCallback()
 {
-    const bool is_new = inRequest.count != mLastAuditionCount;
-    mLastAuditionCount = inRequest.count;
+    _updateAudition();
+}
 
-    if (mAuditionedNote.has_value()) {
-        const bool is_released = !inRequest.isHeld && mNumAuditionSamplesLeft == 0;
+void Player::_updateAudition()
+{
+    // Unsigned, so that the difference holds when the counter wraps around.
+    const std::uint32_t elapsed_ms = Time::getMillisecondCounter() - mAuditionStartMs;
 
-        if (is_new || is_released) {
-            mAuditionedNote->isNoteOn = false;
-            mSynth->handleEvent(*mAuditionedNote);
-            mAuditionedNote.reset();
-        }
+    mAudition.flags = 0;
+
+    if (mIsAuditionPressed || elapsed_ms < MIN_AUDITION_MS) {
+        mAudition.flags |= AuditionRequest::IS_HELD;
     }
 
-    // Even if it was released already: a tap can be over before the audio thread sees it.
-    if (is_new) {
+    if (elapsed_ms < MAX_START_DELAY_MS) {
+        mAudition.flags |= AuditionRequest::CAN_START;
+    }
+
+    mAuditionRequest.store(mAudition, std::memory_order_release);
+
+    if (elapsed_ms < MIN_AUDITION_MS) {
+        startTimer(static_cast<int>(MIN_AUDITION_MS - elapsed_ms));
+    } else if (elapsed_ms < MAX_START_DELAY_MS) {
+        startTimer(static_cast<int>(MAX_START_DELAY_MS - elapsed_ms));
+    } else {
+        stopTimer();
+    }
+}
+
+void Player::_renderAudition(const AuditionRequest& inRequest)
+{
+    const bool is_new = inRequest.count != mLastAuditionCount;
+    const bool is_held = (inRequest.flags & AuditionRequest::IS_HELD) != 0;
+    const bool can_start = (inRequest.flags & AuditionRequest::CAN_START) != 0;
+    mLastAuditionCount = inRequest.count;
+
+    if (mAuditionedNote.has_value() && (is_new || !is_held)) {
+        mAuditionedNote->isNoteOn = false;
+        mSynth->handleEvent(*mAuditionedNote);
+        mAuditionedNote.reset();
+    }
+
+    // Even if it is not held anymore: with long blocks, a tap can be over before the audio thread sees
+    // it. The note then lasts for one block.
+    if (is_new && can_start) {
         mAuditionedNote = SynthEvent {.sampleOffset = 0,
                                       .program = inRequest.program,
                                       .pitch = inRequest.pitch,
                                       .velocity = inRequest.velocity,
                                       .isNoteOn = true};
-        mNumAuditionSamplesLeft = roundToInt(MIN_AUDITION_SECONDS * mSampleRate);
         mSynth->handleEvent(*mAuditionedNote);
     }
-
-    mNumAuditionSamplesLeft = jmax(0, mNumAuditionSamplesLeft - inNumSamples);
 }
 
 SynthController* Player::getSynthController() const

@@ -145,8 +145,6 @@ TranscriptionManager::TranscriptionManager(NeuralNoteAudioProcessor* inProcessor
     : mProcessor(inProcessor)
     , mThreadPool(1)
 {
-    mJobLambda = [this] { _runModel(); };
-
     mProcessor->addListenerToStateValueTree(this);
 
     startTimerHz(30);
@@ -226,14 +224,13 @@ void TranscriptionManager::_runModel()
                                                       static_cast<int>(mJobAudio.size()),
                                                       mJobAudioSampleRate);
     } else {
-        mJobOutcome = mMuscriptorEngine.transcribeToMIDI(
-            mJobModelSize,
-            mJobDevice,
-            mJobDownsampledAudio->getReadPointer(0),
-            mJobDownsampledAudio->getNumSamples(),
-            mJobInstruments,
-            mJobResumeFrom,
-            mJobStartProgress);
+        mJobOutcome = mMuscriptorEngine.transcribeToMIDI(mJobModelSize,
+                                                         mJobDevice,
+                                                         mJobDownsampledAudio->getReadPointer(0),
+                                                         mJobDownsampledAudio->getNumSamples(),
+                                                         mJobInstruments,
+                                                         mJobResumeFrom,
+                                                         mJobStartProgress);
     }
 
     if (mJobOutcome == MuscriptorEngine::Outcome::Success) {
@@ -626,7 +623,7 @@ void TranscriptionManager::_launchJob()
     mProcessor->setStateToProcessing();
 
     mJobActive = true;
-    mThreadPool.addJob(mJobLambda);
+    mThreadPool.addJob([this] { _runModel(); });
 }
 
 std::optional<ModelSize> TranscriptionManager::getTranscriptionModelSize() const

@@ -349,7 +349,7 @@ void PianoRoll::_updateLitKeys()
         active_notes.emplace(mAuditionedNote->pitch, mAuditionedNote->program);
     }
 
-    if (mProcessor->getPlayer()->isPlaying() && NnGlobalSettings::getKeysLitDuringPlayback()) {
+    if (mProcessor->getPlayer()->isPlaying()) {
         const double time = mProcessor->getPlayer()->getPlayheadPositionSeconds();
 
         for (const NoteEvent& note: _getNotesNear(time)) {
@@ -359,12 +359,13 @@ void PianoRoll::_updateLitKeys()
         }
     }
 
+    const bool is_per_instrument = NnGlobalSettings::getKeysLitPerInstrument();
     Keyboard::LitKeys lit_keys;
 
     for (const auto& [pitch, program]: active_notes) {
         auto& colours = lit_keys[static_cast<std::size_t>(pitch)];
 
-        if (mKeysLitPerInstrument || colours.empty()) {
+        if (is_per_instrument || colours.empty()) {
             colours.push_back(_getLitKeyColour(program));
         }
     }
@@ -374,7 +375,7 @@ void PianoRoll::_updateLitKeys()
 
 Colour PianoRoll::_getLitKeyColour(int inProgram) const
 {
-    if (!mKeysLitPerInstrument) {
+    if (!NnGlobalSettings::getKeysLitPerInstrument()) {
         return nn::colours::accent;
     }
 
