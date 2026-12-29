@@ -153,7 +153,7 @@ headers and shader compiler:
 ```
 sudo apt install clang-20 ninja-build pkg-config python3 \
     libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev \
-    libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+    libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
     libwebkit2gtk-4.1-dev libglu1-mesa-dev mesa-common-dev \
     libvulkan-dev glslc spirv-headers
 ```
