@@ -46,11 +46,6 @@ public:
 
     void setZoomLevel(double inZoomLevel);
 
-    /** Whether a lit key is split into its instruments' colours, rather than all being of one colour. */
-    void setKeysLitPerInstrument(bool inPerInstrument) { mKeysLitPerInstrument = inPerInstrument; }
-
-    bool areKeysLitPerInstrument() const { return mKeysLitPerInstrument; }
-
     /** Hides the playhead while the transcribe button is the thing to look at. */
     void updateEnablements();
 
@@ -141,8 +136,6 @@ private:
     NoteInfoLabel mNoteLabel;
 
     std::optional<NoteEvent> mAuditionedNote;
-
-    bool mKeysLitPerInstrument = true;
 
     VBlankAttachment mVBlankAttachment;
 
