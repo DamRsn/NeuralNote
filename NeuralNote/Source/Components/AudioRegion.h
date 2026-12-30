@@ -7,6 +7,7 @@
 
 #include <JuceHeader.h>
 
+#include "AudioLoadProgress.h"
 #include "AudioUtils.h"
 #include "NnFlatButton.h"
 #include "Playhead.h"
@@ -35,7 +36,7 @@ public:
      */
     void setSymmetricBars(bool inSymmetric);
 
-    /** Shows the load button only while there is nothing to draw a waveform from. */
+    /** Shows the load button, or the progress of a load, only while there is no waveform to draw. */
     void updateEnablements();
 
 private:
@@ -69,6 +70,8 @@ private:
 
     // The only way in to the file chooser.
     NnFlatButton mLoadButton {"Load audio file"};
+
+    AudioLoadProgress mLoadProgress;
 
     std::shared_ptr<juce::FileChooser> mFileChooser;
 

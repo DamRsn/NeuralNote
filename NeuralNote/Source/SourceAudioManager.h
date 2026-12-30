@@ -67,6 +67,9 @@ public:
      */
     bool loadFile(const File& inFile);
 
+    /** @return How far the current load is, in [0, 1]. 0 if nothing is loading. */
+    float getLoadProgress() const;
+
     /**
      * Stop recording or loading if needed and then reset/clear everything owned by this class.
      */
@@ -166,6 +169,9 @@ private:
         bool isDecoded = false;
 
         std::atomic<bool> isCancelled = false;
+
+        // In [0, 1].
+        std::atomic<float> progress = 0.0f;
 
         // Published last. Until then everything above belongs to the thread running the load.
         std::atomic<bool> isFinished = false;

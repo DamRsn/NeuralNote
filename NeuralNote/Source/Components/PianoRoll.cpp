@@ -8,6 +8,7 @@
 #include <set>
 #include <utility>
 
+#include "NnFonts.h"
 #include "NnGlobalSettings.h"
 #include "NnLook.h"
 
@@ -129,6 +130,17 @@ void PianoRoll::updateEnablements()
 void PianoRoll::paint(Graphics& g)
 {
     g.fillAll(nn::colours::bgRoot);
+
+    if (mProcessor->isRestoringTranscription()) {
+        g.setColour(nn::colours::textScale);
+        nn::drawTrackedText(g,
+                            "RESTORING TRANSCRIPTION",
+                            nn::fonts::meta(),
+                            getLocalBounds().toFloat(),
+                            juce::Justification::centred,
+                            0.06f);
+        return;
+    }
 
     if (!mProcessor->canPlay()) {
         return;

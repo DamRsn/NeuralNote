@@ -26,6 +26,21 @@ float trackedTextWidth(const juce::String& inText, const juce::Font& inFont, flo
     return natural + static_cast<float>(num_gaps) * trackingPixels(inFont, inTrackingEm);
 }
 
+void drawProgressBar(juce::Graphics& g, juce::Rectangle<float> inBar, int inPercent, float inFillAlpha)
+{
+    constexpr float corner = 2.0f;
+
+    g.setColour(colours::progressTrack);
+    g.fillRoundedRectangle(inBar, corner);
+
+    if (inPercent > 0) {
+        const float filled = inBar.getWidth() * static_cast<float>(inPercent) / 100.0f;
+
+        g.setColour(colours::progressFill.withMultipliedAlpha(inFillAlpha));
+        g.fillRoundedRectangle(inBar.withWidth(std::max(filled, 2.0f * corner)), corner);
+    }
+}
+
 void drawTrackedText(juce::Graphics& g,
                      const juce::String& inText,
                      const juce::Font& inFont,

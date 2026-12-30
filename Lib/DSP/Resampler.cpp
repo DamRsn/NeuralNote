@@ -10,7 +10,9 @@ void Resampler::prepareToPlay(double inSourceSampleRate, int inMaxBlockSize, dou
     mTargetSampleRate = inTargetSampleRate;
     mSpeedRatio = mSourceSampleRate / mTargetSampleRate;
 
-    mInternalBuffer.setSize(1, inMaxBlockSize + 2 * static_cast<int>(LagrangeInterpolator::getBaseLatency()) + 1);
+    // Up to about two output samples' worth of input is left over from one block to the next.
+    const int max_left_over = 2 * (static_cast<int>(std::ceil(mSpeedRatio)) + mInitPadding) + 1;
+    mInternalBuffer.setSize(1, inMaxBlockSize + max_left_over);
 
     // Lowpass filter stuffs
     if (mTargetSampleRate < mSourceSampleRate) {

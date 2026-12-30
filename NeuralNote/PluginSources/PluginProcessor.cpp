@@ -222,6 +222,15 @@ void NeuralNoteAudioProcessor::restorePendingState()
     }
 }
 
+bool NeuralNoteAudioProcessor::isRestoringTranscription() const
+{
+    const ScopedLock sl(mRestoredStatesLock);
+
+    return getState() == LoadingAudio
+           && (mPendingState.getChildWithName(NnId::TranscriptionId).isValid()
+               || mPendingState.getChildWithName(NnId::PartialTranscriptionId).isValid());
+}
+
 void NeuralNoteAudioProcessor::clear()
 {
     {

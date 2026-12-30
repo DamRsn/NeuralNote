@@ -21,7 +21,6 @@ SourceAudioManager::~SourceAudioManager()
 
     _cancelLoad();
 
-    // Resampling cannot be interrupted.
     const bool finished = mLoadPool.removeAllJobs(true, 30000);
     jassertquiet(finished);
 
@@ -55,6 +54,10 @@ namespace
 {
 // Logic reports a stale playhead position for the first blocks after the transport starts.
 constexpr int NUM_SETTLING_BLOCKS = 2;
+
+// Where the stages of a load end in its progress. The rest is resampling to the playback rate.
+constexpr float DECODING_END = 0.4f;
+constexpr float DOWNSAMPLING_END = 0.7f;
 } // namespace
 
 void SourceAudioManager::_tryCaptureHostTimeline()
@@ -301,15 +304,29 @@ bool SourceAudioManager::loadFile(const File& inFile)
     return true;
 }
 
+float SourceAudioManager::getLoadProgress() const
+{
+    const ScopedLock sl(mLoadLock);
+    return mLoad != nullptr ? mLoad->progress.load() : 0.0f;
+}
+
 void SourceAudioManager::_runLoad(Load& ioLoad)
 {
     const ScopeGuard signal_closed {[&ioLoad] { ioLoad.filesClosed.signal(); }};
-    const auto is_cancelled = [&ioLoad] { return ioLoad.isCancelled.load(); };
+
+    // Reports one stage as the given part of the whole load.
+    const auto stage = [&ioLoad](float inStart, float inEnd) {
+        return [&ioLoad, inStart, inEnd](float inProgress) {
+            ioLoad.progress = jmap(inProgress, inStart, inEnd);
+            return !ioLoad.isCancelled;
+        };
+    };
+    const auto decoding = stage(0.0f, DECODING_END);
 
     if (!ioLoad.isDecoded) {
         const double start_ms = Time::getMillisecondCounterHiRes();
 
-        if (!AudioUtils::loadAudioFile(ioLoad.file, ioLoad.sourceAudio, ioLoad.sourceAudioSampleRate, is_cancelled)) {
+        if (!AudioUtils::loadAudioFile(ioLoad.file, ioLoad.sourceAudio, ioLoad.sourceAudioSampleRate, decoding)) {
             return;
         }
 
@@ -318,8 +335,7 @@ void SourceAudioManager::_runLoad(Load& ioLoad)
         if (ioLoad.isRecording()) {
             double downsampled_rate = 0.0;
 
-            if (!AudioUtils::loadAudioFile(
-                    ioLoad.downsampledFile, *downsampled_audio, downsampled_rate, is_cancelled)) {
+            if (!AudioUtils::loadAudioFile(ioLoad.downsampledFile, *downsampled_audio, downsampled_rate, decoding)) {
                 return;
             }
 
@@ -329,10 +345,14 @@ void SourceAudioManager::_runLoad(Load& ioLoad)
         ioLoad.filesClosed.signal();
         const double decoded_ms = Time::getMillisecondCounterHiRes();
 
-        if (!ioLoad.isRecording()) {
-            // Downmix and downsample to the rate the model expects, in one pass
-            AudioUtils::resampleBufferToMono(
-                ioLoad.sourceAudio, *downsampled_audio, ioLoad.sourceAudioSampleRate, TRANSCRIPTION_SAMPLE_RATE);
+        // Downmix and downsample to the rate the model expects, in one pass
+        if (!ioLoad.isRecording()
+            && !AudioUtils::resampleBufferToMono(ioLoad.sourceAudio,
+                                                 *downsampled_audio,
+                                                 ioLoad.sourceAudioSampleRate,
+                                                 TRANSCRIPTION_SAMPLE_RATE,
+                                                 stage(DECODING_END, DOWNSAMPLING_END))) {
+            return;
         }
 
         ioLoad.waveformPeaks.buildFrom(
@@ -354,8 +374,15 @@ void SourceAudioManager::_runLoad(Load& ioLoad)
     }
 
     AudioBuffer<float> resampled_audio;
-    AudioUtils::resampleBuffer(
-        ioLoad.sourceAudio, resampled_audio, ioLoad.sourceAudioSampleRate, ioLoad.playbackSampleRate);
+
+    if (!AudioUtils::resampleBuffer(ioLoad.sourceAudio,
+                                    resampled_audio,
+                                    ioLoad.sourceAudioSampleRate,
+                                    ioLoad.playbackSampleRate,
+                                    stage(DOWNSAMPLING_END, 1.0f))) {
+        return;
+    }
+
     ioLoad.sourceAudio = std::move(resampled_audio);
     ioLoad.sourceAudioSampleRate = ioLoad.playbackSampleRate;
 }

@@ -35,6 +35,10 @@ void ActivityAnnouncer::_announceStateChange(State inPrevious)
         const int num_notes = mProcessor.getInstrumentMixer()->getTotalNoteCount();
         nn::accessibility::announce(
             mSource, "Transcription finished, " + juce::String(num_notes) + (num_notes == 1 ? " note" : " notes"));
+    } else if (mState == PopulatedAudioAndMidiRegions) {
+        nn::accessibility::announce(mSource, "Transcription restored");
+    } else if (mState == LoadingAudio) {
+        nn::accessibility::announceAfterDialog(mSource, "Loading audio");
     } else if (mState == AudioLoaded && was_transcribing) {
         nn::accessibility::announce(mSource, "Transcription stopped");
     } else if (mState == AudioLoaded && inPrevious == PopulatedAudioAndMidiRegions) {

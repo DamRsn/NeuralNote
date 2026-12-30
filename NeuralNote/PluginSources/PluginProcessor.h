@@ -117,6 +117,9 @@ public:
      */
     void restorePendingState();
 
+    /** @return Whether a transcription will come back once the audio being loaded is there. */
+    bool isRestoringTranscription() const;
+
     /** Drops the audio and the transcription both, back to an empty window. */
     void clear();
 
