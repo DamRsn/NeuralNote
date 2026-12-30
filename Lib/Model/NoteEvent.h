@@ -6,10 +6,13 @@
 #define NoteEvent_h
 
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 #include <vector>
 
 #include "muscriptor/muscriptor.hpp"
+
+#include "TranscriptionConstants.h"
 
 // 0-127 for a melodic note, msl::DRUM_PROGRAM (128) for a drum hit, so one integer identifies the
 // instrument everywhere: the synth's tsf instance, the piano roll's colour, and eventually the MIDI
@@ -78,6 +81,19 @@ struct NoteEvent {
                     j--;
                 }
             }
+        }
+    }
+
+    /**
+     * Brings every amplitude closer to FIXED_NOTE_AMPLITUDE.
+     * @param inOutEvents
+     * @param inDynamics How much of the difference to keep: 0 makes every note equally loud, 1
+     *        changes nothing.
+     */
+    static void scaleDynamics(std::vector<NoteEvent>& inOutEvents, double inDynamics)
+    {
+        for (NoteEvent& event: inOutEvents) {
+            event.amplitude = std::lerp(FIXED_NOTE_AMPLITUDE, event.amplitude, inDynamics);
         }
     }
 };

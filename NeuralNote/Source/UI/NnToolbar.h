@@ -12,6 +12,7 @@
 #include "MidiFileDrag.h"
 #include "MidiFileWriter.h"
 #include "NnFlatButton.h"
+#include "NnFlatSlider.h"
 #include "NumericTextEditor.h"
 
 class NeuralNoteAudioProcessor;
@@ -42,13 +43,17 @@ private:
 
     void _paintTempoPill(juce::Graphics& g) const;
 
+    void _paintDynamicsPill(juce::Graphics& g) const;
+
     NeuralNoteAudioProcessor& mProcessor;
 
+    NnFlatSlider mDynamicsSlider {"Note dynamics"};
     std::unique_ptr<NumericTextEditor<double>> mTempoEditor;
     NnFlatButton mExportButton {"Export MIDI out"};
     MidiFileDrag mDragButton;
     NnFlatButton mClearButton {"Clear"};
 
+    juce::Rectangle<int> mDynamicsPill;
     juce::Rectangle<int> mTempoPill;
 
     MidiFileWriter mMidiFileWriter;

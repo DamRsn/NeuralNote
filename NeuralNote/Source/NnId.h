@@ -36,6 +36,10 @@ inline static Identifier ExportTempoId = "EXPORT_TEMPO";
 // A MidiOverflowMode, for transcriptions with more melodic instruments than there are channels.
 inline static Identifier MidiOverflowModeId = "MIDI_OVERFLOW_MODE";
 
+// How much of the notes' estimated dynamics is played and exported, from 0, which gives every note
+// FIXED_NOTE_AMPLITUDE, to 1.
+inline static Identifier NoteDynamicsId = "NOTE_DYNAMICS";
+
 inline static Identifier ZoomLevelId = "ZOOM_LEVEL";
 
 // The piano roll's vertical zoom, as the slider's normalised position. Negative means the view has
@@ -76,12 +80,12 @@ inline static Identifier TranscriptionFormatVersionId = "FORMAT_VERSION";
 // The checkpoint that produced the notes, as modelSizeToString writes it.
 inline static Identifier TranscriptionModelSizeId = "MODEL_SIZE";
 
-// The model's raw notes, as a JSON array of [onset_sec, offset_sec, pitch, program], with times to
-// the microsecond.
+// The notes before post-processing, as a JSON array of [onset_sec, offset_sec, pitch, program], with
+// times to the microsecond.
 inline static Identifier TranscriptionNotesId = "NOTES";
 
-// Their MIDI velocities, as a JSON array in the order of NOTES. Only there when the notes do not all
-// have FIXED_NOTE_AMPLITUDE: dettato's carry their own, MuScriptor's do not.
+// Their MIDI velocities, as a JSON array in the order of NOTES and before NOTE_DYNAMICS is applied.
+// Only there when the notes do not all have FIXED_NOTE_AMPLITUDE, as those of a paused transcription do.
 inline static Identifier TranscriptionVelocitiesId = "VELOCITIES";
 
 // Seconds of audio the notes cover, from the start.
@@ -97,6 +101,7 @@ inline static Identifier ResumeProgressId = "RESUME_PROGRESS";
 const std::vector<std::pair<Identifier, var>> OrderedStatePropertiesWithDefault = {
     {ExportTempoId, 120.0},
     {MidiOverflowModeId, 0}, // MidiOverflowMode::ReuseChannels
+    {NoteDynamicsId, 1.0},
     {SourceAudioNativeSrPathId, String()},
     {PlayheadPositionSecId, 0.0},
     {PlayheadCenteredId, true},

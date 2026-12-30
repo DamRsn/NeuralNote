@@ -26,6 +26,16 @@ constexpr int DRUM_PRESET = 0;
 // GM program 0 in the melodic bank: Acoustic Grand Piano.
 constexpr int MELODIC_BANK = 0;
 constexpr int PIANO_PRESET = 0;
+
+/**
+ * tsf's own note gain is the velocity itself: half the velocity is 6 dB down. General MIDI expects its
+ * square, 12 dB down. This is the missing factor, relative to FIXED_NOTE_AMPLITUDE so that a note at
+ * that velocity is exactly as loud as tsf plays it.
+ */
+float velocityGainCorrection(float inVelocity)
+{
+    return inVelocity / static_cast<float>(FIXED_NOTE_AMPLITUDE);
+}
 } // namespace
 
 InstrumentSynth::Instrument::~Instrument()
@@ -349,6 +359,9 @@ void InstrumentSynth::handleEvent(const SynthEvent& inEvent)
     Instrument& instrument = *mInstruments[static_cast<std::size_t>(index)];
 
     if (inEvent.isNoteOn) {
+        // tsf reads the volume once, at the note-on, so this leaves the notes already sounding alone.
+        // It goes through the volume and not the velocity, which also picks the preset's samples.
+        tsf_set_volume(instrument.font, velocityGainCorrection(inEvent.velocity));
         tsf_note_on(instrument.font, instrument.presetIndex, inEvent.pitch, inEvent.velocity);
         return;
     }

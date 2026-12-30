@@ -17,7 +17,9 @@ class NeuralNoteAudioProcessor;
 class NeuralNoteMainView;
 class NeuralNoteEditor;
 
-class TranscriptionManager : public Timer
+class TranscriptionManager
+    : public Timer
+    , public ValueTree::Listener
 {
 public:
     explicit TranscriptionManager(NeuralNoteAudioProcessor* inProcessor);
@@ -90,10 +92,19 @@ public:
     void restoreFromStateTree(const ValueTree& inFullState);
 
 private:
+    /** Leaves a new note dynamics setting for the timer, as hosts can restore a state from any thread. */
+    void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
+
     /** Queues the job with mJob* set. Message thread. */
     void _launchJob();
 
     void _runModel();
+
+    /**
+     * Completes mJobNotes with the engine's final notes, and gives every note its velocity as
+     * measured in the audio. Job only, after a success.
+     */
+    void _finishJobNotes();
 
     /**
      * Applies mJobOutcome. Message thread only: everything downstream of it (the processor state,
@@ -107,6 +118,7 @@ private:
     /**
      * Re-derives the played and drawn notes from the raw ones and fans them out to the synth, the
      * mixer and the piano roll. Runs per decoded chunk, so a partial transcription is playable.
+     * The only place where the note dynamics setting is applied.
      */
     void _updatePostProcessing();
 
@@ -126,7 +138,7 @@ private:
 
     /**
      * Snapshots the transcription for createStateTree: finished, or partial with its resume point.
-     * Message thread, once per decoded chunk and once when the run ends.
+     * Message thread, once per decoded chunk that can be resumed from and once when the run succeeds.
      */
     void _updateSavedTranscription();
 
@@ -149,20 +161,25 @@ private:
     std::string mJobResumeFrom;
     float mJobStartProgress = 0.0f;
 
+    // The notes a resumed job continues from, copied because mRawNotes belongs to the message
+    // thread. A successful job turns them into the whole transcription, which _handleFinishedJob takes.
+    std::vector<NoteEvent> mJobNotes;
+
+    // The 16 kHz audio: what a MuScriptor job transcribes, and what velocities are estimated from for
+    // either model. Shared with SourceAudioManager, which can let go of it while the job runs.
+    std::shared_ptr<const AudioBuffer<float>> mJobDownsampledAudio;
+
     // What a dettato job transcribes: the source audio as one channel at the rate it is played at,
     // not the 16 kHz copy, because the drum model needs 40 kHz or more. A copy, so that the job
     // owns it. Empty otherwise.
     std::vector<float> mJobAudio;
     double mJobAudioSampleRate = 0.0;
 
-    // The model's own output, accumulated chunk by chunk as the job decodes it. Message thread
-    // only, and owned here rather than by the engine because it has to outlive it: the engine is
-    // reset between runs, and this is what post-processing re-derives from and what the plugin
-    // state persists.
+    // The model's own output, accumulated chunk by chunk as the job decodes it, then replaced by
+    // the finished transcription with its estimated velocities. Message thread only, and owned here
+    // rather than by the engine because it has to outlive it: the engine is reset between runs, and
+    // this is what post-processing re-derives from and what the plugin state persists.
     std::vector<NoteEvent> mRawNotes;
-
-    // How many of mRawNotes a resumed job started with. Its final notes replace everything after.
-    std::size_t mNotesBeforeJob = 0;
 
     // Where the library can continue from; empty unless the transcription is unfinished and at
     // least one chunk is in. Message thread only.
@@ -199,9 +216,11 @@ private:
 
     std::vector<NoteEvent> mPostProcessedNotes;
 
-    // Written by the job, then published by mJobFinished.
+    // Written by the job, as mJobNotes is, then published by mJobFinished.
     MuscriptorEngine::Outcome mJobOutcome = MuscriptorEngine::Outcome::Success;
     std::atomic<bool> mJobFinished = false;
+
+    std::atomic<bool> mNoteDynamicsChanged = false;
 
     // True from the moment a job is queued until the message thread has applied its outcome. Only
     // there to make clear()'s "no job may be in flight" precondition assertable: it cannot be

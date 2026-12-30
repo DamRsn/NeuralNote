@@ -5,6 +5,8 @@
 #ifndef SourceAudioManager_h
 #define SourceAudioManager_h
 
+#include <memory>
+
 #include <JuceHeader.h>
 #include "TranscriptionConstants.h"
 #include "Resampler.h"
@@ -70,9 +72,10 @@ public:
      * Always single channel: the model takes one signal, and it has to be the whole mix. Both the
      * recording and the file-drop path average the input channels while resampling.
      *
-     * @return A reference to the downsampled source audio.
+     * @return The downsampled source audio, never null. It never changes, and whoever holds it keeps it
+     *         alive: clear() and new audio only make this class let go of it.
      */
-    AudioBuffer<float>& getDownsampledSourceAudioForTranscription();
+    std::shared_ptr<const AudioBuffer<float>> getDownsampledSourceAudioForTranscription() const;
 
     /**
      * Get source audio at current processor sample rate.
@@ -170,7 +173,10 @@ private:
     File mRecordedFileDown;
 
     AudioBuffer<float> mSourceAudio;
-    AudioBuffer<float> mDownsampledSourceAudio; // Always at basic pitch sample rate
+
+    // At TRANSCRIPTION_SAMPLE_RATE. Shared with a running transcription, so it is replaced and never
+    // modified.
+    std::shared_ptr<const AudioBuffer<float>> mDownsampledSourceAudio = std::make_shared<AudioBuffer<float>>();
 
     // Sample rate for mSourceAudio buffer
     double mSourceAudioSampleRate = 44100;

@@ -45,6 +45,9 @@ const String add_instrument = "Restrict the transcription to chosen instruments"
 
 const String export_tempo = "Set export tempo for midi file";
 
+const String note_dynamics =
+    "How much note velocities follow the recording\n0: every note at the same velocity, 1: full dynamics";
+
 const String source_audio_level = "Set source audio level";
 
 const String internal_synth_level = "Set internal synth level";

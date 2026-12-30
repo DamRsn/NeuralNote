@@ -31,7 +31,8 @@
  *   TRANSCRIPTION_SAMPLE_RATE. The drum model reads the 7.8-20 kHz band, so drums are only
  *   transcribed from audio at 40 kHz or more; below that the result is the pitched notes alone.
  * - Notes carry a velocity: the drum model's for a drum hit, and for a pitched note, whose
- *   loudness dettato does not predict, the model's confidence in it.
+ *   loudness dettato does not predict, the model's confidence in it. Only the first is a loudness;
+ *   the caller has to measure the second.
  *
  * Its programs are the exception. dettato names 73 instruments by their General MIDI program,
  * and the synth's soundfont, the instrument names and the colours only know the one program

@@ -17,10 +17,12 @@
 namespace
 {
 constexpr int PADDING_SIDE = 14;
-constexpr int FILENAME_GAP = 12; // the least the filename keeps clear of the tempo pill
+constexpr int FILENAME_GAP = 12; // the least the filename keeps clear of the dynamics pill
 constexpr int PILL_PADDING = 10;
 constexpr int PILL_GAP = 8;
 constexpr int TEMPO_VALUE_WIDTH = 40;
+constexpr int DYNAMICS_SLIDER_WIDTH = 64;
+constexpr int DYNAMICS_VALUE_WIDTH = 24;
 constexpr int SPINNER_WIDTH = 7;
 constexpr int SPINNER_HEIGHT = 4;
 constexpr int SPINNER_GAP = 2;
@@ -54,6 +56,15 @@ NnToolbar::NnToolbar(NeuralNoteAudioProcessor& inProcessor)
     // and the editor takes the pill's full height.
     mTempoEditor->setIndents(mTempoEditor->getLeftIndent(), 0);
     addAndMakeVisible(*mTempoEditor);
+
+    mDynamicsSlider.setRange(0.0, 1.0, 0.01);
+    mDynamicsSlider.setDoubleClickReturnValue(true, 1.0);
+    mDynamicsSlider.setTooltip(NeuralNoteTooltips::note_dynamics);
+    mDynamicsSlider.onValueChange = [this] { repaint(mDynamicsPill); };
+    // Follows the state both ways, so a restored session moves the slider too.
+    mDynamicsSlider.getValueObject().referTo(
+        mProcessor.getValueTree().getPropertyAsValue(NnId::NoteDynamicsId, nullptr));
+    addAndMakeVisible(mDynamicsSlider);
 
     mExportButton.setIcon(nn::icons::folderStroked, NnFlatButton::IconStyle::stroked, 13.0f);
     mExportButton.setLabel("Export MIDI out", nn::fonts::buttonLabel());
@@ -99,6 +110,18 @@ void NnToolbar::resized()
     mTempoPill = bounds.removeFromRight(tempo_width).withSizeKeepingCentre(tempo_width, button_height);
     mTempoEditor->setBounds(
         mTempoPill.getX() + PILL_PADDING + label_width + PILL_GAP, mTempoPill.getY(), TEMPO_VALUE_WIDTH, button_height);
+    bounds.removeFromRight(nn::metrics::controlGap);
+
+    const int dynamics_label_width =
+        juce::roundToInt(std::ceil(nn::trackedTextWidth("DYNAMICS", nn::fonts::pillLabel(), LABEL_TRACKING)));
+    const int dynamics_width =
+        2 * PILL_PADDING + dynamics_label_width + 2 * PILL_GAP + DYNAMICS_SLIDER_WIDTH + DYNAMICS_VALUE_WIDTH;
+
+    mDynamicsPill = bounds.removeFromRight(dynamics_width).withSizeKeepingCentre(dynamics_width, button_height);
+    mDynamicsSlider.setBounds(mDynamicsPill.getX() + PILL_PADDING + dynamics_label_width + PILL_GAP,
+                              mDynamicsPill.getY(),
+                              DYNAMICS_SLIDER_WIDTH,
+                              button_height);
 }
 
 void NnToolbar::paint(juce::Graphics& g)
@@ -106,12 +129,13 @@ void NnToolbar::paint(juce::Graphics& g)
     g.fillAll(nn::colours::bgRoot);
     nn::drawBottomBorder(g, getLocalBounds(), nn::colours::divSoft);
 
+    _paintDynamicsPill(g);
     _paintTempoPill(g);
 
     auto filename_area = getLocalBounds()
                              .withTrimmedBottom(1)
                              .reduced(PADDING_SIDE, 0)
-                             .withTrimmedRight(getWidth() - mTempoPill.getX() + FILENAME_GAP);
+                             .withTrimmedRight(getWidth() - mDynamicsPill.getX() + FILENAME_GAP);
 
     // Nothing at all when there is no file: the waveform's drop zone right below already says the
     // window is empty, and a second sentence saying it is one too many.
@@ -204,6 +228,24 @@ void NnToolbar::_clearOneStep()
         case EmptyAudioAndMidiRegions:
             break;
     }
+}
+
+void NnToolbar::_paintDynamicsPill(juce::Graphics& g) const
+{
+    g.setColour(nn::colours::bgControlAlt);
+    g.fillRoundedRectangle(mDynamicsPill.toFloat(), static_cast<float>(nn::metrics::controlCorner));
+
+    auto content = mDynamicsPill.reduced(PILL_PADDING, 0);
+
+    g.setColour(nn::colours::textDim);
+    nn::drawTrackedText(
+        g, "DYNAMICS", nn::fonts::pillLabel(), content.toFloat(), juce::Justification::centredLeft, LABEL_TRACKING);
+
+    g.setFont(nn::fonts::pillLabel());
+    g.drawText(juce::String(mDynamicsSlider.getValue(), 2),
+               content.removeFromRight(DYNAMICS_VALUE_WIDTH),
+               juce::Justification::centredRight,
+               false);
 }
 
 void NnToolbar::_paintTempoPill(juce::Graphics& g) const
