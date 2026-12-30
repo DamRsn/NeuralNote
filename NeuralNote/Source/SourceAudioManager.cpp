@@ -280,27 +280,6 @@ bool SourceAudioManager::loadFile(const File& inFile)
         return false;
     }
 
-    _startLoad(_prepareFileLoad(inFile));
-    return true;
-}
-
-void SourceAudioManager::_loadFileNow(const File& inFile)
-{
-    if (!_canLoadFile()) {
-        jassertfalse;
-        return;
-    }
-
-    const auto load = _prepareFileLoad(inFile);
-
-    do {
-        load->playbackSampleRate = mSampleRate;
-        _runLoad(*load);
-    } while (!_applyLoad(*load));
-}
-
-std::shared_ptr<SourceAudioManager::Load> SourceAudioManager::_prepareFileLoad(const File& inFile)
-{
     mProcessor->clear();
 
     mDroppedFilename = inFile.getFileNameWithoutExtension();
@@ -310,9 +289,10 @@ std::shared_ptr<SourceAudioManager::Load> SourceAudioManager::_prepareFileLoad(c
     mProcessor->getValueTree().setPropertyExcludingListener(
         this, NnId::SourceAudioNativeSrPathId, inFile.getFullPathName(), nullptr);
 
-    auto load = std::make_shared<Load>();
+    const auto load = std::make_shared<Load>();
     load->file = inFile;
-    return load;
+    _startLoad(load);
+    return true;
 }
 
 void SourceAudioManager::_runLoad(Load& ioLoad)
@@ -408,8 +388,9 @@ void SourceAudioManager::_cancelLoad()
 
     load->isCancelled = true;
 
-    // The recorded files are about to be deleted, which Windows refuses while they are open.
-    if (load->isRecording()) {
+    // The recorded files are about to be deleted, which Windows refuses while they are open. The file
+    // of a restored session can be a recording too.
+    if (NNFileUtils::isRecordingFile(load->file)) {
         load->filesClosed.wait();
     }
 }
@@ -488,6 +469,7 @@ bool SourceAudioManager::_applyLoad(Load& inLoad)
     // No transcription yet: the user starts one from the piano roll, once they have had the
     // chance to pick which instruments it should look for.
     mProcessor->setStateToAudioLoaded();
+    mProcessor->restorePendingState();
     return true;
 }
 
@@ -611,7 +593,7 @@ void SourceAudioManager::valueTreePropertyChanged(ValueTree& treeWhosePropertyHa
                 return;
             }
 
-            _loadFileNow(File(path));
+            loadFile(File(path));
 
             // If loading state from recorded audio, add to files to delete on clear.
             if (NNFileUtils::isRecordingFile(mSourceFile)) {

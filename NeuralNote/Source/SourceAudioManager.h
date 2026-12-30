@@ -21,7 +21,7 @@ class NeuralNoteAudioProcessor;
  * listens to in order to resize and redraw.
  *
  * Files and finished recordings are loaded on a background thread, with the processor in LoadingAudio
- * meanwhile. A restored session is the exception: its audio is loaded before the restore returns.
+ * meanwhile.
  */
 class SourceAudioManager
     : public ValueTree::Listener
@@ -179,22 +179,16 @@ private:
     /** Whether the state allows replacing the audio. */
     bool _canLoadFile() const;
 
-    /** Clears, then takes inFile's name and path as the source. */
-    std::shared_ptr<Load> _prepareFileLoad(const File& inFile);
-
-    /** As loadFile, but only returns once the audio is there or has failed to load. */
-    void _loadFileNow(const File& inFile);
-
     /**
      * Decodes, downsamples and builds the peaks, then resamples to the playback rate. Skips what has
-     * been done already. Any thread.
+     * been done already. Loader thread.
      */
     static void _runLoad(Load& ioLoad);
 
     /** Runs inLoad in the background and makes it the current one. */
     void _startLoad(const std::shared_ptr<Load>& inLoad);
 
-    /** Drops the current load, if any. Waits for its files to be closed if they are to be deleted. */
+    /** Drops the current load, if any. Waits for its files to be closed if it is a recording. */
     void _cancelLoad();
 
     /**

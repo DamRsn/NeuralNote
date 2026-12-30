@@ -70,12 +70,28 @@ void NeuralNoteAudioProcessor::getStateInformation(MemoryBlock& destData)
     full_state_tree.appendChild(apvts, nullptr);
 
     // NEURAL NOTE STATE
-    // Update value tree with current state
-    mPlayer->saveStateToValueTree();
+    ValueTree pending_state;
+
+    {
+        const ScopedLock sl(mPendingStateLock);
+        pending_state = mPendingState;
+    }
+
+    // Update value tree with current state. While a session's audio loads, it still holds the
+    // restored playhead and the player has none.
+    if (!pending_state.isValid()) {
+        mPlayer->saveStateToValueTree();
+    }
 
     full_state_tree.appendChild(mValueTree, nullptr);
 
-    if (auto transcription_tree = mTranscriptionManager->createStateTree(); transcription_tree.isValid()) {
+    if (pending_state.isValid()) {
+        for (const auto& id: {NnId::TranscriptionId, NnId::PartialTranscriptionId}) {
+            if (const auto tree = pending_state.getChildWithName(id); tree.isValid()) {
+                full_state_tree.appendChild(tree.createCopy(), nullptr);
+            }
+        }
+    } else if (auto transcription_tree = mTranscriptionManager->createStateTree(); transcription_tree.isValid()) {
         full_state_tree.appendChild(transcription_tree, nullptr);
     }
 
@@ -111,21 +127,58 @@ void NeuralNoteAudioProcessor::setStateInformation(const void* data, int sizeInB
                     "NeuralNoteAudioProcessor: restoring state: " + String(sizeInBytes) + " bytes, saved by "
                         + full_state_tree.getProperty(NnId::NeuralNoteVersionId).toString());
 
-    // Otherwise it would land on top of what is restored below.
-    if (getState() == LoadingAudio) {
-        clear();
-    }
-
     ParameterHelpers::updateParametersFromState(full_state_tree.getChildWithName(NnId::ParametersId), mParams);
 
     _updateValueTree(full_state_tree.getChildWithName(NnId::NeuralNoteStateId));
 
-    // After the value tree, which is what loads the audio the notes belong to.
+    {
+        // Setting the value tree starts loading the audio the notes belong to, unless it is there
+        // already. The lock makes sure that a load finishing right now finds the pending state.
+        const ScopedLock sl(mPendingStateLock);
+
+        if (getState() == LoadingAudio) {
+            mPendingState = full_state_tree;
+            return;
+        }
+    }
+
     mTranscriptionManager->restoreFromStateTree(full_state_tree);
+}
+
+void NeuralNoteAudioProcessor::restorePendingState()
+{
+    ValueTree pending_state;
+
+    {
+        const ScopedLock sl(mPendingStateLock);
+        pending_state = mPendingState;
+    }
+
+    if (!pending_state.isValid()) {
+        return;
+    }
+
+    const double duration = mSourceAudioManager->getAudioSampleDuration();
+    const double position = mValueTree.getProperty(NnId::PlayheadPositionSecId);
+    mPlayer->setPlayheadPositionSeconds(jlimit(0.0, duration, position));
+
+    mTranscriptionManager->restoreFromStateTree(pending_state);
+
+    // Only now, so that a session saved from another thread always has the transcription.
+    const ScopedLock sl(mPendingStateLock);
+
+    if (mPendingState == pending_state) {
+        mPendingState = {};
+    }
 }
 
 void NeuralNoteAudioProcessor::clear()
 {
+    {
+        const ScopedLock sl(mPendingStateLock);
+        mPendingState = {};
+    }
+
     mPlayer->reset();
     mSourceAudioManager->clear();
     mTranscriptionManager->clear();

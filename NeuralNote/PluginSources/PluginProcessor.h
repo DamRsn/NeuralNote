@@ -105,6 +105,12 @@ public:
 
     void setStateToPopulatedAudioAndMidiRegions() { _setState(PopulatedAudioAndMidiRegions); }
 
+    /**
+     * Applies what a restored session has to wait for its audio with: the transcription and the
+     * playhead. To be called once the audio is loaded; does nothing if no session was restored.
+     */
+    void restorePendingState();
+
     /** Drops the audio and the transcription both, back to an empty window. */
     void clear();
 
@@ -172,6 +178,11 @@ private:
 
     std::atomic<State> mState = EmptyAudioAndMidiRegions;
     juce::ChangeBroadcaster mStateBroadcaster;
+
+    // The full state restored last, while its audio is loading. A host can restore and save from any
+    // thread. A session saved meanwhile gets its transcription from here.
+    ValueTree mPendingState;
+    CriticalSection mPendingStateLock;
 
     std::unique_ptr<SourceAudioManager> mSourceAudioManager;
     std::unique_ptr<Player> mPlayer;
