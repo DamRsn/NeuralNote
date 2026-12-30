@@ -596,8 +596,18 @@ void SourceAudioManager::valueTreePropertyChanged(ValueTree& treeWhosePropertyHa
         auto path = treeWhosePropertyHasChanged.getProperty(property).toString();
 
         if (path != mSourceFile.getFullPathName()) {
+            // The audio stays during a recording or a transcription, so the state has to keep naming it.
+            // A recording is only named once it has stopped.
+            if (!_canLoadFile()) {
+                const String current_path =
+                    mProcessor->getState() == Recording ? String() : mSourceFile.getFullPathName();
+                mProcessor->getValueTree().setPropertyExcludingListener(
+                    this, NnId::SourceAudioNativeSrPathId, current_path, nullptr);
+                return;
+            }
+
             if (path.isEmpty()) {
-                clear();
+                mProcessor->clear();
                 return;
             }
 
