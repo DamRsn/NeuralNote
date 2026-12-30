@@ -49,11 +49,18 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
     ComputeDevices::prepare();
 
     // Whether instruments can be picked depends on the model.
-    mVisualizationPanel.onModelInUseChanged = [this] { updateEnablements(); };
+    mVisualizationPanel.onModelInUseChanged = [this] {
+        mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
+        updateEnablements();
+    };
+
+    // It also opens and closes by itself, as the models directory empties and fills.
+    mVisualizationPanel.onModelPanelVisibilityChanged = [this] {
+        mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
+    };
 
     mTopBar.getModelButton().onClick = [this] {
         mVisualizationPanel.setModelPanelOpen(!mVisualizationPanel.isModelPanelVisible());
-        mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
     };
 
     mTopBar.getSettingsButton().onClick = [this] {
@@ -70,7 +77,7 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
 
     mTopBar.getBackButton().onClick = [this] {
         mProcessor.getPlayer()->returnToStart();
-        mTopBar.syncTransportToggles();
+        mTopBar.syncPlayToggle();
         mVisualizationPanel.getAudioMidiViewport().setViewPositionProportionately(0, 0);
     };
 
@@ -85,13 +92,14 @@ NeuralNoteMainView::NeuralNoteMainView(NeuralNoteAudioProcessor& processor)
     addChildComponent(mUpdateCheck.get());
     mUpdateCheck->checkForUpdate(false);
 
-    // Only to notice the processor state and the transport changing under the UI. Nothing here
-    // repaints unconditionally: everything that moves per frame is on a vblank callback of its own.
-    startTimerHz(20);
+    mProcessor.getStateBroadcaster().addChangeListener(this);
+    mProcessor.getTranscriptionManager()->addChangeListener(this);
 }
 
 NeuralNoteMainView::~NeuralNoteMainView()
 {
+    mProcessor.getTranscriptionManager()->removeChangeListener(this);
+    mProcessor.getStateBroadcaster().removeChangeListener(this);
     mProcessor.removeListenerFromStateValueTree(this);
 }
 
@@ -131,20 +139,14 @@ void NeuralNoteMainView::paint(Graphics& g)
     g.fillAll(nn::colours::bgRoot);
 }
 
-void NeuralNoteMainView::timerCallback()
+void NeuralNoteMainView::changeListenerCallback(juce::ChangeBroadcaster* inSource)
 {
-    mTopBar.syncTransportToggles();
-
-    // The model panel changes what the button shows -- its cross, its selection -- without telling it.
-    mTopBar.syncModelButton(mVisualizationPanel.isModelPanelVisible());
-
     mActivityAnnouncer.update();
 
-    const State processor_state = mProcessor.getState();
-
-    if (mPrevState != processor_state) {
-        mPrevState = processor_state;
+    if (inSource == &mProcessor.getStateBroadcaster()) {
         updateEnablements();
+    } else {
+        mTopBar.refreshMixAvailability();
     }
 }
 
@@ -240,10 +242,8 @@ void NeuralNoteMainView::_seekBy(double inSeconds)
 
 void NeuralNoteMainView::updateEnablements()
 {
-    mPrevState = mProcessor.getState();
-
     mTopBar.updateEnablements();
-    mTopBar.syncTransportToggles();
+    mTopBar.syncPlayToggle();
     mSidebar.updateEnablements();
     mVisualizationPanel.updateEnablements();
 

@@ -28,6 +28,7 @@ AudioRegion::AudioRegion(NeuralNoteAudioProcessor* processor, double inBaseNumPi
     : mProcessor(processor)
     , mPlayhead(processor, inBaseNumPixelsPerSecond)
     , mVBlankAttachment(this, [this]() { _onVBlankCallback(); })
+    , mLoadProgress(*processor)
     , mBaseNumPixelsPerSecond(inBaseNumPixelsPerSecond)
 {
     addAndMakeVisible(mPlayhead);
@@ -43,6 +44,7 @@ AudioRegion::AudioRegion(NeuralNoteAudioProcessor* processor, double inBaseNumPi
     mLoadButton.setTooltip(NeuralNoteTooltips::load_audio);
     mLoadButton.onClick = [this] { _openFileChooser(); };
     addChildComponent(mLoadButton);
+    addChildComponent(mLoadProgress);
 
     updateEnablements();
 }
@@ -50,6 +52,7 @@ AudioRegion::AudioRegion(NeuralNoteAudioProcessor* processor, double inBaseNumPi
 void AudioRegion::resized()
 {
     mPlayhead.setSize(getWidth(), getHeight());
+    mLoadProgress.setBounds(getLocalBounds().reduced(nn::metrics::dropZoneInset));
 
     // The button and the hint below it are centred as a column, so the button's own centre sits
     // slightly above the region's.
@@ -62,7 +65,14 @@ void AudioRegion::resized()
 
 void AudioRegion::updateEnablements()
 {
-    mLoadButton.setVisible(mProcessor->getState() == EmptyAudioAndMidiRegions);
+    const State state = mProcessor->getState();
+
+    mLoadButton.setVisible(state == EmptyAudioAndMidiRegions);
+
+    // A recording being loaded still shows the waveform it was drawn with.
+    mLoadProgress.setVisible(state == LoadingAudio
+                             && mProcessor->getSourceAudioManager()->getNumSamplesDownAcquired() == 0);
+    repaint();
 }
 
 void AudioRegion::paint(Graphics& g)
@@ -124,8 +134,7 @@ void AudioRegion::_paintWaveform(Graphics& g) const
     }
 
     const auto amplitude_to_y = [](float inAmplitude) {
-        return nn::metrics::waveformCentreY
-               - juce::jlimit(-1.0f, 1.0f, inAmplitude) * nn::metrics::waveformAmpHalfSpan;
+        return nn::metrics::waveformCentreY - juce::jlimit(-1.0f, 1.0f, inAmplitude) * nn::metrics::waveformAmpHalfSpan;
     };
 
     juce::RectangleList<float> waveform;
@@ -180,6 +189,10 @@ void AudioRegion::_paintDropZone(Graphics& g) const
 
     g.setColour(mIsFileOver ? nn::colours::ctaBorder : nn::colours::dropZoneBorder);
     g.fillPath(dashed);
+
+    if (mProcessor->getState() == LoadingAudio) {
+        return;
+    }
 
     auto hint =
         getLocalBounds()

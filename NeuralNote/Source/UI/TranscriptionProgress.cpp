@@ -17,8 +17,6 @@ const juce::String TRANSCRIBING_CAPTION = "TRANSCRIBING";
 const juce::String PAUSED_CAPTION = "PAUSED";
 constexpr float CAPTION_TRACKING = 0.06f;
 
-constexpr float BAR_CORNER = 2.0f;
-
 // One breath in and out. The pulse shows that something is still happening between two
 // percentage ticks, which can be seconds apart.
 constexpr double PULSE_PERIOD_MS = 1600.0;
@@ -43,32 +41,6 @@ float pulseAt(double inMilliseconds)
 
     return std::round((PULSE_MIN + (1.0f - PULSE_MIN) * eased) * 100.0f) / 100.0f;
 }
-
-class ProgressValue : public juce::AccessibilityValueInterface
-{
-public:
-    ProgressValue(const NnReadout& inReadout, const int& inPercent)
-        : mReadout(inReadout)
-        , mPercent(inPercent)
-    {
-    }
-
-    bool isReadOnly() const override { return true; }
-
-    double getCurrentValue() const override { return std::max(0, mPercent); }
-
-    juce::String getCurrentValueAsString() const override { return mReadout.getReadout(); }
-
-    void setValue(double) override {}
-
-    void setValueAsString(const juce::String&) override {}
-
-    AccessibleValueRange getRange() const override { return {{0.0, 100.0}, 1.0}; }
-
-private:
-    const NnReadout& mReadout;
-    const int& mPercent;
-};
 } // namespace
 
 TranscriptionProgress::TranscriptionProgress(NeuralNoteAudioProcessor& inProcessor)
@@ -115,11 +87,7 @@ juce::String TranscriptionProgress::getReadout() const
 
 std::unique_ptr<juce::AccessibilityHandler> TranscriptionProgress::createAccessibilityHandler()
 {
-    return std::make_unique<juce::AccessibilityHandler>(
-        *this,
-        juce::AccessibilityRole::progressBar,
-        juce::AccessibilityActions {},
-        juce::AccessibilityHandler::Interfaces {std::make_unique<ProgressValue>(*this, mDisplayedPercent)});
+    return createProgressBarHandler(mDisplayedPercent);
 }
 
 void TranscriptionProgress::_updateButton(bool inIsPaused, bool inCanPause)
@@ -180,19 +148,11 @@ void TranscriptionProgress::paint(juce::Graphics& g)
                          .withSizeKeepingCentre(nn::metrics::progressBarWidth, nn::metrics::progressBarHeight)
                          .toFloat();
 
-    g.setColour(nn::colours::progressTrack);
-    g.fillRoundedRectangle(bar, BAR_CORNER);
+    nn::drawProgressBar(g, bar, mDisplayedPercent, mIsCancelling ? nn::DISABLED_ALPHA : 1.0f);
 
     // Nothing to measure yet: the pulsing caption alone says the run is alive.
     if (mDisplayedPercent < 0) {
         return;
-    }
-
-    const float filled = bar.getWidth() * static_cast<float>(mDisplayedPercent) / 100.0f;
-
-    if (filled > 0.0f) {
-        g.setColour(nn::colours::progressFill.withMultipliedAlpha(mIsCancelling ? nn::DISABLED_ALPHA : 1.0f));
-        g.fillRoundedRectangle(bar.withWidth(std::max(filled, 2.0f * BAR_CORNER)), BAR_CORNER);
     }
 
     row.removeFromLeft(nn::metrics::progressGap);

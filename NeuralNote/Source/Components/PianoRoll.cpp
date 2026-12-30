@@ -8,6 +8,7 @@
 #include <set>
 #include <utility>
 
+#include "NnFonts.h"
 #include "NnGlobalSettings.h"
 #include "NnLook.h"
 
@@ -122,13 +123,24 @@ void PianoRoll::updateEnablements()
     // there is to do here, so it is held back until there is a transcription to follow.
     const State state = mProcessor->getState();
 
-    mPlayhead.setVisible(state != AudioLoaded && state != EmptyAudioAndMidiRegions);
+    mPlayhead.setVisible(mProcessor->hasTranscription() || state == Recording);
     notesChanged();
 }
 
 void PianoRoll::paint(Graphics& g)
 {
     g.fillAll(nn::colours::bgRoot);
+
+    if (mProcessor->isRestoringTranscription()) {
+        g.setColour(nn::colours::textScale);
+        nn::drawTrackedText(g,
+                            "RESTORING TRANSCRIPTION",
+                            nn::fonts::meta(),
+                            getLocalBounds().toFloat(),
+                            juce::Justification::centred,
+                            0.06f);
+        return;
+    }
 
     if (!mProcessor->canPlay()) {
         return;

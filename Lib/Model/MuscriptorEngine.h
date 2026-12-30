@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -146,9 +147,18 @@ public:
     /** @return Progress of the current/last transcribeToMIDI call. Thread-safe. */
     Progress getProgress() const;
 
+    /**
+     * Called by transcribeToMIDI, on its thread, each time there is new progress to read or there are
+     * new notes to drain. Set it while no transcription runs.
+     */
+    std::function<void()> onUpdate;
+
 private:
     /** @return Success with mTranscriber set, or why not; Failed also sets mLastErrorMessage. */
     Outcome _loadModel(ModelSize inModelSize, const ComputeDeviceChoice& inDevice);
+
+    /** Publishes the progress and calls onUpdate. Job thread. */
+    void _reportProgress(Progress inProgress);
 
     // Only holds a value for the duration of a transcribeToMIDI call.
     std::optional<msl::Transcriber> mTranscriber;

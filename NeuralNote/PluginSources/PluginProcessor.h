@@ -21,6 +21,9 @@ class NeuralNoteMainView;
 class NeuralNoteEditor;
 
 /**
+ * LoadingAudio is a file or a finished recording being read and resampled in the background. Nothing
+ * can be played or transcribed yet.
+ *
  * AudioLoaded is audio in, nothing transcribed: the transport works, the piano roll is empty, and
  * the model has not been asked to run. Loading a file lands here rather than starting a
  * transcription, because a run takes minutes and the user gets to pick instruments first. A run
@@ -30,9 +33,19 @@ class NeuralNoteEditor;
  * TranscriptionManager::getFinalizedThrough, and it can be resumed from there. A run that is paused
  * or fails after its first chunk lands here, and so does reopening a state saved while one was running.
  */
-enum State { EmptyAudioAndMidiRegions = 0, Recording, AudioLoaded, Processing, Paused, PopulatedAudioAndMidiRegions };
+enum State {
+    EmptyAudioAndMidiRegions = 0,
+    Recording,
+    LoadingAudio,
+    AudioLoaded,
+    Processing,
+    Paused,
+    PopulatedAudioAndMidiRegions
+};
 
-class NeuralNoteAudioProcessor : public PluginHelpers::ProcessorBase
+class NeuralNoteAudioProcessor
+    : public PluginHelpers::ProcessorBase
+    , private juce::AsyncUpdater
 {
 public:
     NeuralNoteAudioProcessor();
@@ -47,9 +60,16 @@ public:
 
     void getStateInformation(MemoryBlock& destData) override;
 
+    /**
+     * Any thread. Off the message thread, only the parameters are set right away: the rest changes what
+     * the editor shows, so it is applied on the message thread shortly after.
+     */
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     State getState() const { return mState.load(); }
+
+    /** Tells its listeners, on the message thread, that getState has changed. */
+    juce::ChangeBroadcaster& getStateBroadcaster() { return mStateBroadcaster; }
 
     /**
      * @return Whether there is audio to play, and a piano roll and a time axis to draw against it.
@@ -79,15 +99,26 @@ public:
         return state == Processing || state == Paused;
     }
 
-    void setStateToRecording() { mState.store(Recording); }
+    void setStateToRecording() { _setState(Recording); }
 
-    void setStateToAudioLoaded() { mState.store(AudioLoaded); }
+    void setStateToLoadingAudio() { _setState(LoadingAudio); }
 
-    void setStateToProcessing() { mState.store(Processing); }
+    void setStateToAudioLoaded() { _setState(AudioLoaded); }
 
-    void setStateToPaused() { mState.store(Paused); }
+    void setStateToProcessing() { _setState(Processing); }
 
-    void setStateToPopulatedAudioAndMidiRegions() { mState.store(PopulatedAudioAndMidiRegions); }
+    void setStateToPaused() { _setState(Paused); }
+
+    void setStateToPopulatedAudioAndMidiRegions() { _setState(PopulatedAudioAndMidiRegions); }
+
+    /**
+     * Applies what a restored session has to wait for its audio with: the transcription and the
+     * playhead. To be called once the audio is loaded; does nothing if no session was restored.
+     */
+    void restorePendingState();
+
+    /** @return Whether a transcription will come back once the audio being loaded is there. */
+    bool isRestoringTranscription() const;
 
     /** Drops the audio and the transcription both, back to an empty window. */
     void clear();
@@ -122,9 +153,21 @@ public:
     void removeListenerFromStateValueTree(ValueTree::Listener* inListener);
 
 private:
+    /** Not for the audio thread: it posts a message. */
+    void _setState(State inState);
+
     static ValueTree _createDefaultValueTree();
 
     void _updateValueTree(const ValueTree& inNewState);
+
+    /** Applies everything in a full state but the parameters. Message thread. */
+    void _applyState(const ValueTree& inFullState);
+
+    /** Restores the transcription, then the playhead. The audio has to be there. Message thread. */
+    void _restoreTranscription(const ValueTree& inFullState);
+
+    /** Applies the state another thread has left in mUnappliedState. */
+    void handleAsyncUpdate() override;
 
     // First, so everything below can log while it is built and torn down.
     SharedResourcePointer<NnLogger> mLogger;
@@ -152,6 +195,18 @@ private:
     std::array<RangedAudioParameter*, ParameterHelpers::TotalNumParams> mParams {};
 
     std::atomic<State> mState = EmptyAudioAndMidiRegions;
+    juce::ChangeBroadcaster mStateBroadcaster;
+
+    // The full state restored last from another thread, until the message thread has applied it. A
+    // session saved meanwhile is this one.
+    ValueTree mUnappliedState;
+
+    // The full state applied last, while its audio is loading. A session saved meanwhile gets its
+    // transcription from here.
+    ValueTree mPendingState;
+
+    // Guards both, as a host can save and restore from any thread.
+    CriticalSection mRestoredStatesLock;
 
     std::unique_ptr<SourceAudioManager> mSourceAudioManager;
     std::unique_ptr<Player> mPlayer;

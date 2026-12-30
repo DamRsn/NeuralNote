@@ -468,6 +468,9 @@ void drawTrackedText(juce::Graphics& g,
                      juce::Justification inJustification,
                      float inTrackingEm);
 
+/** A rounded track filled up to inPercent. The fill alone takes inFillAlpha. */
+void drawProgressBar(juce::Graphics& g, juce::Rectangle<float> inBar, int inPercent, float inFillAlpha = 1.0f);
+
 /** @return The width drawTrackedText would occupy, for laying out a row around it. */
 float trackedTextWidth(const juce::String& inText, const juce::Font& inFont, float inTrackingEm);
 

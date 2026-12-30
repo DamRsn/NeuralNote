@@ -129,7 +129,7 @@ DettatoEngine::Outcome DettatoEngine::_loadModel(const File& inModelFile, const 
     dtt::LoadOptions options;
     options.device = device_index;
     options.should_cancel = [this] { return mCancelRequested.load(); };
-    options.on_progress = [this](float inProgress) { mProgress = Progress {Phase::LoadingModel, inProgress}; };
+    options.on_progress = [this](float inProgress) { _reportProgress({Phase::LoadingModel, inProgress}); };
     options.error_detail = &detail;
 
     NnLogger::write(NnLogger::Level::Info,
@@ -209,7 +209,7 @@ DettatoEngine::Outcome DettatoEngine::transcribeToMIDI(const File& inModelFile,
         NnLogger::write(NnLogger::Level::Info, "DettatoEngine: model unloaded");
     }};
 
-    mProgress = Progress {Phase::Transcribing, 0.0f};
+    _reportProgress({Phase::Transcribing, 0.0f});
 
     const std::span<const float> samples(inAudio, static_cast<size_t>(inNumSamples));
 
@@ -219,7 +219,7 @@ DettatoEngine::Outcome DettatoEngine::transcribeToMIDI(const File& inModelFile,
     dtt::TranscribeOptions options;
     options.should_cancel = [this] { return mCancelRequested.load(); };
     options.on_progress = [this](const dtt::Progress& inProgress) {
-        mProgress = Progress {Phase::Transcribing, inProgress.overall};
+        _reportProgress({Phase::Transcribing, inProgress.overall});
     };
 
     const double audio_seconds = inNumSamples / inSampleRate;
@@ -255,7 +255,7 @@ DettatoEngine::Outcome DettatoEngine::transcribeToMIDI(const File& inModelFile,
 
     mFinalNotes = toNoteEvents(*result);
 
-    mProgress = Progress {Phase::Transcribing, 1.f};
+    _reportProgress({Phase::Transcribing, 1.f});
 
     return Outcome::Success;
 }
@@ -283,4 +283,13 @@ bool DettatoEngine::isCancelRequested() const
 DettatoEngine::Progress DettatoEngine::getProgress() const
 {
     return mProgress.load();
+}
+
+void DettatoEngine::_reportProgress(Progress inProgress)
+{
+    mProgress = inProgress;
+
+    if (onUpdate != nullptr) {
+        onUpdate();
+    }
 }

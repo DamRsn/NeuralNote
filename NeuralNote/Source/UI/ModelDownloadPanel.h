@@ -22,11 +22,12 @@ class NeuralNoteAudioProcessor;
  * The model panel: a row per size. An installed row is picked by clicking it, and carries the tick
  * when it is the one transcriptions use; a missing one offers its download and shows its progress.
  *
- * Polls rather than being told, because a checkpoint can also arrive or go through the file
- * manager or another instance, and the selection lives in the global settings.
+ * The downloader announces its own changes. A timer covers what nothing announces: a checkpoint
+ * added or removed in the file manager, and a model picked in another instance.
  */
 class ModelDownloadPanel
     : public NnPanel
+    , private juce::ChangeListener
     , private juce::Timer
 {
 public:
@@ -47,6 +48,9 @@ public:
     /** Called when the cross is clicked. Hiding the panel is the owner's call. */
     std::function<void()> onCloseRequested;
 
+    /** Called when the panel shows or hides. */
+    std::function<void()> onVisibilityChanged;
+
     void setCloseButtonVisible(bool inVisible);
 
     void resized() override;
@@ -56,7 +60,14 @@ public:
 private:
     class Row;
 
+    void visibilityChanged() override;
+
+    void changeListenerCallback(juce::ChangeBroadcaster* inSource) override;
+
     void timerCallback() override;
+
+    /** Reads the downloads, the models directory and the selection, and reports what changed. */
+    void _refresh();
 
     /** The row of the model in use, or the first one. */
     juce::Component* getInitialFocus() override;

@@ -19,10 +19,14 @@ class NeuralNoteAudioProcessor;
 /**
  * Broadcasts a change whenever the source audio grows or goes away, which is what the waveform
  * listens to in order to resize and redraw.
+ *
+ * Files and finished recordings are loaded on a background thread, with the processor in LoadingAudio
+ * meanwhile.
  */
 class SourceAudioManager
     : public ValueTree::Listener
     , public juce::ChangeBroadcaster
+    , private juce::AsyncUpdater
 {
 public:
     explicit SourceAudioManager(NeuralNoteAudioProcessor* inProcessor);
@@ -50,19 +54,24 @@ public:
 
     /**
      * Function to call when stop record button is clicked.
-     * Will stop properly the recording and then launch the transcription.
+     * Will stop properly the recording and then load it in the background.
      */
     void stopRecording();
 
     /**
-     * Function to call when a file is dropped on the audio region to load it.
+     * Replaces whatever is loaded, or loading, with this file. Returns right away: the processor goes
+     * to LoadingAudio, then to AudioLoaded, or back to empty with a message if the file cannot be read.
+     * Message thread.
      * @param inFile Audio file to load
-     * @return Whether audio file load was successful
+     * @return Whether loading has started. It cannot during a recording or a transcription.
      */
-    bool onFileDrop(const File& inFile);
+    bool loadFile(const File& inFile);
+
+    /** @return How far the current load is, in [0, 1]. 0 if nothing is loading. */
+    float getLoadProgress() const;
 
     /**
-     * Stop recording if needed and then reset/clear everything owned by this class.
+     * Stop recording or loading if needed and then reset/clear everything owned by this class.
      */
     void clear();
 
@@ -144,6 +153,63 @@ private:
         SourceAudioManager& mOwner;
     };
 
+    /** One file or recording to load, and what comes out of it. */
+    struct Load {
+        File file;
+
+        // Only for a recording, which is already downsampled on disk.
+        File downsampledFile;
+
+        double playbackSampleRate = 0.0;
+
+        AudioBuffer<float> sourceAudio;
+        double sourceAudioSampleRate = 0.0;
+        std::shared_ptr<const AudioBuffer<float>> downsampledSourceAudio;
+        WaveformPeaks waveformPeaks;
+        bool isDecoded = false;
+
+        std::atomic<bool> isCancelled = false;
+
+        // In [0, 1].
+        std::atomic<float> progress = 0.0f;
+
+        // Published last. Until then everything above belongs to the thread running the load.
+        std::atomic<bool> isFinished = false;
+
+        // Signalled once neither file is open anymore.
+        WaitableEvent filesClosed {true};
+
+        bool isRecording() const { return downsampledFile != File(); }
+    };
+
+    /** Whether the state allows replacing the audio. */
+    bool _canLoadFile() const;
+
+    /**
+     * Decodes, downsamples and builds the peaks, then resamples to the playback rate. Skips what has
+     * been done already. Loader thread.
+     */
+    static void _runLoad(Load& ioLoad);
+
+    /** Runs inLoad in the background and makes it the current one. */
+    void _startLoad(const std::shared_ptr<Load>& inLoad);
+
+    /** Drops the current load, if any. Waits for its files to be closed if it is a recording. */
+    void _cancelLoad();
+
+    /**
+     * Makes what inLoad holds the source audio, or clears and tells the user if it has failed.
+     * @return false if the playback sample rate has changed since it ran, in which case nothing is
+     *         done and it has to run again.
+     */
+    bool _applyLoad(Load& inLoad);
+
+    /** Applies the current load once it has finished. */
+    void handleAsyncUpdate() override;
+
+    /** Stops the writers and closes the recorded files. */
+    void _endRecording();
+
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
 
     /**
@@ -172,6 +238,7 @@ private:
     File mSourceFile;
     File mRecordedFileDown;
 
+    // Read by the audio thread, so replaced under the callback lock.
     AudioBuffer<float> mSourceAudio;
 
     // At TRANSCRIPTION_SAMPLE_RATE. Shared with a running transcription, so it is replaced and never
@@ -183,6 +250,7 @@ private:
 
     std::vector<juce::File> mFilesToDelete;
 
+    // Written under the callback lock, for _applyLoad to compare it and swap the audio in as one step.
     double mSampleRate = 44100;
 
     // Captured on the audio thread while recording, read on the message thread at export. Both
@@ -205,6 +273,13 @@ private:
     AudioBuffer<float> mInternalDownsampledBuffer;
 
     std::atomic<bool> mIsRecording = false;
+
+    // The load the processor is in LoadingAudio for. A host can stop a recording, and so start one,
+    // from another thread.
+    std::shared_ptr<Load> mLoad;
+    CriticalSection mLoadLock;
+
+    ThreadPool mLoadPool {1};
 };
 
 #endif // SourceAudioManager_h

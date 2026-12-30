@@ -20,7 +20,9 @@ class NeuralNoteAudioProcessor;
  * The window's top strip: wordmark, transport, position readout, model, mix, output level, the
  * passthrough mute and the settings button.
  */
-class TopBar : public juce::Component
+class TopBar
+    : public juce::Component
+    , private juce::Timer
 {
 public:
     explicit TopBar(NeuralNoteAudioProcessor& inProcessor);
@@ -32,8 +34,14 @@ public:
     /** Re-derives which transport buttons are live from the processor's state. */
     void updateEnablements();
 
-    /** Pulls the play and record toggles back into step with what the engine is actually doing. */
-    void syncTransportToggles();
+    /** Pulls the play toggle back into step with what the player is actually doing. */
+    void syncPlayToggle();
+
+    /**
+     * Dims the mix pill while there is no synth side to balance against -- the Player is what
+     * actually holds the mix to the source. To be called when the notes change.
+     */
+    void refreshMixAvailability();
 
     NnFlatButton& getBackButton() { return mBackButton; }
 
@@ -62,11 +70,8 @@ private:
 
     void _paintVolumePill(juce::Graphics& g, float inAlpha) const;
 
-    /**
-     * Dims the mix pill while there is no synth side to balance against -- the Player is what
-     * actually holds the mix to the source. Cheap to call often: it acts only on a change.
-     */
-    void _refreshMixAvailability();
+    /** Watches the play state, which the audio thread changes when playback reaches the end. */
+    void timerCallback() override;
 
     bool _hasTranscription() const;
 
@@ -78,7 +83,7 @@ private:
     NnFlatButton mFollowButton {"Follow playhead"};
     NnFlatButton mRecordButton {"Record"};
 
-    // Which of the two icons mPlayPauseButton is carrying, so the 20 Hz sync can skip setting
+    // Which of the two icons mPlayPauseButton is carrying, so the timer can skip setting
     // an icon that is already there. The constructor sets play.
     bool mShowingPauseIcon = false;
 

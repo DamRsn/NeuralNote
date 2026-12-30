@@ -52,6 +52,9 @@ public:
     /** Called when the model transcriptions use changes, see ModelDownloadPanel::onModelInUseChanged. */
     std::function<void()> onModelInUseChanged;
 
+    /** Called when the model panel shows or hides, whether or not setModelPanelOpen asked for it. */
+    std::function<void()> onModelPanelVisibilityChanged;
+
     Viewport& getAudioMidiViewport();
 
     CombinedAudioMidiRegion& getCombinedAudioMidiRegion();

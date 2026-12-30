@@ -68,6 +68,11 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
             onModelInUseChanged();
         }
     };
+    mModelDownloadPanel.onVisibilityChanged = [this] {
+        if (onModelPanelVisibilityChanged != nullptr) {
+            onModelPanelVisibilityChanged();
+        }
+    };
     addChildComponent(mModelDownloadPanel);
 
     mStatusBar.onVerticalZoomChange = [this](float inNorm) {
@@ -184,7 +189,8 @@ void VisualizationPanel::resized()
 void VisualizationPanel::_layOutTranscribeButton()
 {
     const State state = mProcessor->getState();
-    const bool roll_is_idle = state == AudioLoaded || state == EmptyAudioAndMidiRegions;
+    const bool roll_is_idle = (state == AudioLoaded || state == LoadingAudio || state == EmptyAudioAndMidiRegions)
+                              && !mProcessor->isRestoringTranscription();
     const bool has_model = NNFileUtils::isAnyModelInstalled();
 
     // Centred on the piano roll, which is the viewport minus the waveform and ruler above it.

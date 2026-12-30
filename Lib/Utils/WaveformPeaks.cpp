@@ -139,6 +139,15 @@ void WaveformPeaks::_cascade(int64_t inFirstBin, int64_t inLastBin)
     }
 }
 
+void WaveformPeaks::takeFrom(WaveformPeaks& inOther)
+{
+    const juce::ScopedLock sl(mLock);
+
+    mLevels = std::exchange(inOther.mLevels, {});
+    mRawSamples = std::exchange(inOther.mRawSamples, {});
+    mNumSamples = std::exchange(inOther.mNumSamples, 0);
+}
+
 void WaveformPeaks::clear()
 {
     const juce::ScopedLock sl(mLock);

@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -111,6 +112,12 @@ public:
     Progress getProgress() const;
 
     /**
+     * Called by transcribeToMIDI, on its thread, each time there is new progress to read. Set it while
+     * no transcription runs.
+     */
+    std::function<void()> onUpdate;
+
+    /**
      * @return inTranscription's notes, in its order. A note takes its track's program as
      *         playableProgram folds it, or msl::DRUM_PROGRAM on the drum track, and its velocity
      *         as an amplitude in [0, 1].
@@ -128,6 +135,9 @@ public:
     static int playableProgram(int inProgram);
 
 private:
+    /** Publishes the progress and calls onUpdate. Job thread. */
+    void _reportProgress(Progress inProgress);
+
     /** @return Success with mPipeline set, or why not; Failed also sets mLastErrorMessage. */
     Outcome _loadModel(const juce::File& inModelFile, const ComputeDeviceChoice& inDevice);
 

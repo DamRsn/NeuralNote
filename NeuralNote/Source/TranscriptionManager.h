@@ -17,16 +17,18 @@ class NeuralNoteAudioProcessor;
 class NeuralNoteMainView;
 class NeuralNoteEditor;
 
+/**
+ * Broadcasts a change whenever the running transcription has progressed or the notes have changed.
+ */
 class TranscriptionManager
-    : public Timer
-    , public ValueTree::Listener
+    : public ValueTree::Listener
+    , public juce::ChangeBroadcaster
+    , private AsyncUpdater
 {
 public:
     explicit TranscriptionManager(NeuralNoteAudioProcessor* inProcessor);
 
     ~TranscriptionManager() override;
-
-    void timerCallback() override;
 
     /** Transcribes the loaded audio from the start. AudioLoaded only. Message thread. */
     void startTranscription();
@@ -92,7 +94,13 @@ public:
     void restoreFromStateTree(const ValueTree& inFullState);
 
 private:
-    /** Leaves a new note dynamics setting for the timer, as hosts can restore a state from any thread. */
+    /**
+     * Applies what the job, the synth or a setting has published since the last call. All of them can
+     * change on other threads, and only trigger this.
+     */
+    void handleAsyncUpdate() override;
+
+    /** Leaves a new note dynamics setting for handleAsyncUpdate, so that several in a row are applied once. */
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
 
     /** Queues the job with mJob* set. Message thread. */
@@ -124,15 +132,6 @@ private:
 
     /** Gives the synth a player for every instrument in the current notes. Message thread. */
     void _ensureSynthInstruments();
-
-    /**
-     * Catches up once the soundfont finishes loading, in case it was still loading the last time
-     * _ensureSynthInstruments ran. It normally is not: a transcription takes minutes and the font
-     * loads in about a second. Without this, a transcription that finishes inside that window would
-     * leave every instrument silent for good, because nothing else re-scans the note list once the
-     * font becomes ready.
-     */
-    void _catchUpSynthInstrumentsOnceFontReady();
 
     void _repaintPianoRoll();
 
@@ -226,10 +225,6 @@ private:
     // there to make clear()'s "no job may be in flight" precondition assertable: it cannot be
     // derived from mThreadPool, which still reports the job as running when the outcome lands.
     std::atomic<bool> mJobActive = false;
-
-    // Set once _catchUpSynthInstrumentsOnceFontReady has done its one catch-up pass, so it does not
-    // rescan the note list on every timer tick for the rest of the session.
-    bool mDidCatchUpSynthInstruments = false;
 
     ThreadPool mThreadPool;
 };

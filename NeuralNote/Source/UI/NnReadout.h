@@ -24,6 +24,13 @@ public:
 
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
+protected:
+    /**
+     * For a readout that is a progress bar.
+     * @param inPercent Read each time a screen reader asks, so it has to outlive the handler.
+     */
+    std::unique_ptr<juce::AccessibilityHandler> createProgressBarHandler(const int& inPercent);
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NnReadout)
 };

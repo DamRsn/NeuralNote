@@ -7,6 +7,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 
@@ -17,15 +18,21 @@
 
 namespace AudioUtils
 {
+/** Called regularly with the progress, in [0, 1]. Returning false stops the work, which then fails. */
+using ProgressCallback = std::function<bool(float)>;
 
 /**
  * Load an audio file. wav, aiff, flac, ogg vorbis and mp3 files are supported, and m4a on macOS.
  * @param inFile Audio file to load.
  * @param outBuffer Buffer where to load audio data. Will be resized to correct number of channels and samples.
  * @param outSampleRate Will be set to audio file sample rate.
+ * @param inOnProgress See ProgressCallback.
  * @return Whether the load was sucessfull or not.
  */
-bool loadAudioFile(const juce::File& inFile, AudioBuffer<float>& outBuffer, double& outSampleRate);
+bool loadAudioFile(const juce::File& inFile,
+                   AudioBuffer<float>& outBuffer,
+                   double& outSampleRate,
+                   const ProgressCallback& inOnProgress = {});
 
 /**
  * @brief Get the Supported Audio File Extensions object (.wav, .aiff, .flac, .ogg, .mp3 ...)
@@ -47,11 +54,14 @@ std::unique_ptr<AudioFormatManager> createAudioFormatManager();
  * @param outBuffer Audio buffer where to store resampled audio. Will be resized to correct size and same number of channels as inBuffer.
  * @param inSourceSampleRate Sample rate of inBuffer.
  * @param inTargetSampleRate Target sample rate.
+ * @param inOnProgress See ProgressCallback.
+ * @return Whether it ran to the end.
  */
-void resampleBuffer(const AudioBuffer<float>& inBuffer,
+bool resampleBuffer(const AudioBuffer<float>& inBuffer,
                     AudioBuffer<float>& outBuffer,
                     double inSourceSampleRate,
-                    double inTargetSampleRate);
+                    double inTargetSampleRate,
+                    const ProgressCallback& inOnProgress = {});
 
 /**
  * Resample an audio buffer to a single channel, averaging the input channels as part of the same
@@ -65,20 +75,27 @@ void resampleBuffer(const AudioBuffer<float>& inBuffer,
  * @param outBuffer Where to store the result. Resized to one channel.
  * @param inSourceSampleRate Sample rate of inBuffer.
  * @param inTargetSampleRate Target sample rate.
+ * @param inOnProgress See ProgressCallback.
+ * @return Whether it ran to the end.
  */
-void resampleBufferToMono(const AudioBuffer<float>& inBuffer,
+bool resampleBufferToMono(const AudioBuffer<float>& inBuffer,
                           AudioBuffer<float>& outBuffer,
                           double inSourceSampleRate,
-                          double inTargetSampleRate);
+                          double inTargetSampleRate,
+                          const ProgressCallback& inOnProgress = {});
 
 /**
  * Load an mp3 file
  * @param inFile mp3 file to read
  * @param outBuffer output buffer on which to read the data
  * @param outSampleRate File sample rate
+ * @param inOnProgress See ProgressCallback.
  * @return Whether file load was a success
  */
-bool _loadMP3File(const juce::File& inFile, juce::AudioBuffer<float>& outBuffer, double& outSampleRate);
+bool _loadMP3File(const juce::File& inFile,
+                  juce::AudioBuffer<float>& outBuffer,
+                  double& outSampleRate,
+                  const ProgressCallback& inOnProgress);
 
 } // namespace AudioUtils
 

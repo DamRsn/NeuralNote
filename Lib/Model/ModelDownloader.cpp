@@ -32,8 +32,9 @@ size_t indexOf(ModelSize inModelSize)
 class ModelDownloader::Job : public juce::Thread
 {
 public:
-    explicit Job(ModelSize inModelSize)
+    Job(ModelDownloader& inOwner, ModelSize inModelSize)
         : juce::Thread("NeuralNote model download (" + juce::String(modelSizeToString(inModelSize)) + ")")
+        , mOwner(inOwner)
         , mModelSize(inModelSize)
     {
     }
@@ -55,7 +56,7 @@ public:
 
         // Before the thread starts, so a status read in between does not see the last run's phase.
         mDownloadedBytes = NNFileUtils::getModelPartFile(mModelSize).getSize();
-        mPhase = Phase::Downloading;
+        _setPhase(Phase::Downloading);
 
         // Consumes a notify() left by a stop that found no retry delay to wake.
         wait(0);
@@ -110,9 +111,28 @@ private:
 
             const juce::ScopedLock lock(mErrorLock);
             mErrorMessage = failure;
-            mPhase = Phase::Failed;
+            _setPhase(Phase::Failed);
         } else {
-            mPhase = Phase::Idle;
+            _setPhase(Phase::Idle);
+        }
+    }
+
+    void _setPhase(Phase inPhase)
+    {
+        mPhase = inPhase;
+        mOwner.sendChangeMessage();
+    }
+
+    /** Announces only whole percents: a chunk is far smaller. */
+    void _setDownloadedBytes(juce::int64 inNumBytes)
+    {
+        const juce::int64 total = getModelManifestEntry(mModelSize).numBytes;
+        const bool is_new_percent = 100 * inNumBytes / total != 100 * mDownloadedBytes.load() / total;
+
+        mDownloadedBytes = inNumBytes;
+
+        if (is_new_percent) {
+            mOwner.sendChangeMessage();
         }
     }
 
@@ -176,7 +196,7 @@ private:
             }
         }
 
-        mPhase = Phase::Verifying;
+        _setPhase(Phase::Verifying);
 
         const juce::String digest = juce::SHA256(part).toHexString();
 
@@ -212,7 +232,7 @@ private:
             offset = 0;
         }
 
-        mDownloadedBytes = offset;
+        _setDownloadedBytes(offset);
 
         juce::WebInputStream stream(juce::URL(juce::String(getModelUrl(inEntry))), false);
         stream.withConnectionTimeout(CONNECTION_TIMEOUT_MS).withNumRedirectsToFollow(MAX_REDIRECTS);
@@ -267,7 +287,7 @@ private:
             }
 
             offset = 0;
-            mDownloadedBytes = 0;
+            _setDownloadedBytes(0);
         } else if (status_code == 416) {
             // The part file is not a prefix the server recognises: start again.
             inPart.deleteFile();
@@ -299,7 +319,7 @@ private:
                 return {"Could not write to " + inPart.getFullPathName(), false};
             }
 
-            mDownloadedBytes += num_read;
+            _setDownloadedBytes(mDownloadedBytes.load() + num_read);
         }
 
         output.flush();
@@ -329,6 +349,7 @@ private:
         }
     }
 
+    ModelDownloader& mOwner;
     const ModelSize mModelSize;
 
     std::atomic<Phase> mPhase {Phase::Idle};
@@ -355,7 +376,7 @@ float ModelDownloader::Status::getProgress() const
 ModelDownloader::ModelDownloader()
 {
     for (const ModelSize size: ALL_MODEL_SIZES) {
-        mJobs[indexOf(size)] = std::make_unique<Job>(size);
+        mJobs[indexOf(size)] = std::make_unique<Job>(*this, size);
     }
 }
 
