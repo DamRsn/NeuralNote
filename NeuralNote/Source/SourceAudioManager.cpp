@@ -38,6 +38,7 @@ void SourceAudioManager::prepareToPlay(double inSampleRate, int inSamplesPerBloc
     mInternalDownsampledBuffer.setSize(
         1, static_cast<int>(std::ceil(TRANSCRIPTION_SAMPLE_RATE / inSampleRate * inSamplesPerBlock)) + 5);
 
+    // Against _applyLoad and clear, as a host can call this off the message thread.
     const ScopedLock sl(mProcessor->getCallbackLock());
     mSampleRate = inSampleRate;
 
@@ -139,9 +140,9 @@ void SourceAudioManager::processBlock(const AudioBuffer<float>& inBuffer)
 
 void SourceAudioManager::startRecording()
 {
-    // If already recording (should not happen but if it does, simply return)
-    if (mIsRecording.load()) {
-        jassertfalse;
+    // The record button is only disabled once the state message arrives, so a click can still come in
+    // while a file is loading.
+    if (mProcessor->getState() != EmptyAudioAndMidiRegions) {
         return;
     }
 
@@ -243,6 +244,11 @@ void SourceAudioManager::stopRecording()
 
     mProcessor->getValueTree().setPropertyExcludingListener(
         this, NnId::SourceAudioNativeSrPathId, mSourceFile.getFullPathName(), nullptr);
+
+    // The tempo the take was played to is the one to export it at, so the toolbar field follows it.
+    if (const double host_bpm = mHostBpm.load(); host_bpm > 0.0) {
+        mProcessor->getValueTree().setProperty(NnId::ExportTempoId, host_bpm, nullptr);
+    }
 
     _startLoad(load);
 }
@@ -418,6 +424,11 @@ void SourceAudioManager::handleAsyncUpdate()
 bool SourceAudioManager::_applyLoad(Load& inLoad)
 {
     if (!inLoad.isDecoded) {
+        // The file of a restored session can be a recording, which clear would delete.
+        if (!inLoad.isRecording()) {
+            mFilesToDelete.clear();
+        }
+
         mProcessor->clear();
 
         if (inLoad.isRecording()) {
@@ -453,12 +464,7 @@ bool SourceAudioManager::_applyLoad(Load& inLoad)
     mWaveformPeaks.takeFrom(inLoad.waveformPeaks);
     mDownsampledSourceAudio = inLoad.downsampledSourceAudio;
 
-    if (inLoad.isRecording()) {
-        // The tempo the take was played to is the one to export it at, so the toolbar field follows it.
-        if (const double host_bpm = mHostBpm.load(); host_bpm > 0.0) {
-            mProcessor->getValueTree().setProperty(NnId::ExportTempoId, host_bpm, nullptr);
-        }
-    } else {
+    if (!inLoad.isRecording()) {
         mNumSamplesAcquiredDown = static_cast<unsigned long long>(mDownsampledSourceAudio->getNumSamples());
         mNumSamplesAcquired = static_cast<unsigned long long>(mSourceAudio.getNumSamples());
         mDuration = static_cast<double>(mNumSamplesAcquiredDown) / TRANSCRIPTION_SAMPLE_RATE;
