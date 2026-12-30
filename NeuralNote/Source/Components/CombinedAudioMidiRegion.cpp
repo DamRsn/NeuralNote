@@ -141,7 +141,7 @@ void CombinedAudioMidiRegion::setBaseWidth(int inWidth)
 
 void CombinedAudioMidiRegion::repaintPianoRoll()
 {
-    mPianoRoll.repaint();
+    mPianoRoll.notesChanged();
 }
 
 void CombinedAudioMidiRegion::updateEnablements()

@@ -21,6 +21,7 @@ Player::Player(NeuralNoteAudioProcessor* inProcessor)
 
 Player::~Player()
 {
+    stopTimer();
     mProcessor->removeListenerFromStateValueTree(this);
 }
 
@@ -77,6 +78,10 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         mWasOutputtingMidi = true;
     }
 
+    // Read before the flag below, and acquired: a stop or a seek made before the request is then visible
+    // along with it, and cannot cut the note one block later.
+    const AuditionRequest audition_request = mAuditionRequest.load(std::memory_order_acquire);
+
     if (mShouldSilenceSynth.exchange(false)) {
         // The scheduler's note-offs are not enough on their own: the synth deliberately ignores
         // them for drums, because a General MIDI kit is one-shot and honouring a note-off 10 ms
@@ -84,6 +89,8 @@ void Player::processBlock(AudioBuffer<float>& inAudioBuffer, MidiBuffer& outMidi
         // crash rings on through it.
         mSynth->allNotesOff();
     }
+
+    _renderAudition(audition_request);
 
     // The synth is driven by the scheduler's own event list rather than by midi_buffer: a
     // transcription can name 35 instruments and MIDI has 16 channels, so the buffer the host sees
@@ -171,6 +178,11 @@ void Player::reset()
     setPlayingState(false);
     mPlayheadTime = 0;
 
+    // A host can restore a state from another thread. A note held meanwhile ends when the mouse is released.
+    if (MessageManager::existsAndIsCurrentThread()) {
+        stopAudition();
+    }
+
     // The published value only, not the window behind it: this runs without the callback lock, so
     // the audio thread may be inside push(). The window drains itself over the next few blocks.
     mMasterMeanSquare.store(0.0f, std::memory_order_relaxed);
@@ -195,6 +207,89 @@ void Player::setPlayheadPositionSeconds(double inNewPosition)
         // A drum hit that started before the seek has no note-off the synth will act on, so it
         // would otherwise carry across the jump.
         mShouldSilenceSynth = true;
+    }
+}
+
+void Player::startAudition(const NoteEvent& inNote)
+{
+    jassert(inNote.pitch >= 0 && inNote.pitch < 128);
+    jassert(inNote.program >= 0 && inNote.program < InstrumentSynth::NUM_PROGRAMS);
+
+    if (!mSynth->hasInstrument(inNote.program)) {
+        // Under the callback lock, as this adds to the list the audio thread walks.
+        const ScopedLock sl(mProcessor->getCallbackLock());
+        mSynth->ensureInstrument(inNote.program);
+    }
+
+    mAudition = {.velocity = static_cast<float>(inNote.amplitude),
+                 .pitch = static_cast<std::uint8_t>(inNote.pitch),
+                 .program = static_cast<std::uint8_t>(inNote.program),
+                 .count = static_cast<std::uint8_t>(mAudition.count + 1)};
+
+    mAuditionStartMs = Time::getMillisecondCounter();
+    mIsAuditionPressed = true;
+    _updateAudition();
+}
+
+void Player::stopAudition()
+{
+    mIsAuditionPressed = false;
+    _updateAudition();
+}
+
+void Player::timerCallback()
+{
+    _updateAudition();
+}
+
+void Player::_updateAudition()
+{
+    // Unsigned, so that the difference holds when the counter wraps around.
+    const std::uint32_t elapsed_ms = Time::getMillisecondCounter() - mAuditionStartMs;
+
+    mAudition.flags = 0;
+
+    if (mIsAuditionPressed || elapsed_ms < MIN_AUDITION_MS) {
+        mAudition.flags |= AuditionRequest::IS_HELD;
+    }
+
+    if (elapsed_ms < MAX_START_DELAY_MS) {
+        mAudition.flags |= AuditionRequest::CAN_START;
+    }
+
+    mAuditionRequest.store(mAudition, std::memory_order_release);
+
+    if (elapsed_ms < MIN_AUDITION_MS) {
+        startTimer(static_cast<int>(MIN_AUDITION_MS - elapsed_ms));
+    } else if (elapsed_ms < MAX_START_DELAY_MS) {
+        startTimer(static_cast<int>(MAX_START_DELAY_MS - elapsed_ms));
+    } else {
+        stopTimer();
+    }
+}
+
+void Player::_renderAudition(const AuditionRequest& inRequest)
+{
+    const bool is_new = inRequest.count != mLastAuditionCount;
+    const bool is_held = (inRequest.flags & AuditionRequest::IS_HELD) != 0;
+    const bool can_start = (inRequest.flags & AuditionRequest::CAN_START) != 0;
+    mLastAuditionCount = inRequest.count;
+
+    if (mAuditionedNote.has_value() && (is_new || !is_held)) {
+        mAuditionedNote->isNoteOn = false;
+        mSynth->handleEvent(*mAuditionedNote);
+        mAuditionedNote.reset();
+    }
+
+    // Even if it is not held anymore: with long blocks, a tap can be over before the audio thread sees
+    // it. The note then lasts for one block.
+    if (is_new && can_start) {
+        mAuditionedNote = SynthEvent {.sampleOffset = 0,
+                                      .program = inRequest.program,
+                                      .pitch = inRequest.pitch,
+                                      .velocity = inRequest.velocity,
+                                      .isNoteOn = true};
+        mSynth->handleEvent(*mAuditionedNote);
     }
 }
 

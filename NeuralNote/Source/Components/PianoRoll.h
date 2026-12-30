@@ -5,9 +5,14 @@
 #ifndef PianoRoll_h
 #define PianoRoll_h
 
+#include <optional>
+#include <span>
+
 #include <JuceHeader.h>
 
 #include "Keyboard.h"
+#include "NoteEvent.h"
+#include "NoteInfoLabel.h"
 #include "Playhead.h"
 #include "PluginProcessor.h"
 #include "TranscriptionConstants.h"
@@ -27,7 +32,17 @@ public:
 
     void changeListenerCallback(ChangeBroadcaster* source) override;
 
+    /** Sounds the note under the mouse until mouseUp. Moves the playhead there if there is none. */
     void mouseDown(const MouseEvent& event) override;
+
+    void mouseUp(const MouseEvent& event) override;
+
+    void mouseMove(const MouseEvent& event) override;
+
+    void mouseExit(const MouseEvent& event) override;
+
+    /** To be called whenever the transcription's notes may have changed. */
+    void notesChanged();
 
     void setZoomLevel(double inZoomLevel);
 
@@ -35,6 +50,12 @@ public:
     void updateEnablements();
 
 private:
+    /** A copy, as the transcription replaces its notes while they are on screen. */
+    struct HoveredNote {
+        NoteEvent note;
+        Rectangle<float> bounds;
+    };
+
     /** Repaints only the sliver the playhead swept, for the same reason AudioRegion does. */
     void _onVBlankCallback();
 
@@ -71,6 +92,32 @@ private:
 
     void _drawNotes(Graphics& g) const;
 
+    /** @return Where a note is drawn, or nothing if it is not. */
+    std::optional<Rectangle<float>> _getNoteBounds(const NoteEvent& inNote) const;
+
+    /** @return The notes that can be on screen at a time: all those that are, and a few around. */
+    std::span<const NoteEvent> _getNotesNear(double inTime) const;
+
+    /** @return The note drawn at a position, the topmost one among audible notes and then among muted ones. */
+    std::optional<HoveredNote> _findNoteAt(Point<float> inPosition) const;
+
+    /** Outlines and names the note at a position, or none without one. */
+    void _updateHover(std::optional<Point<float>> inPosition);
+
+    /** The same for wherever the mouse is now, for when it is the notes that moved. */
+    void _refreshHover();
+
+    void _placeNoteLabel(const HoveredNote& inHovered, Point<float> inMousePosition);
+
+    void _startAudition(const NoteEvent& inNote);
+
+    void _stopAudition();
+
+    /** Lights the keys of the auditioned note and, while playing, of the audible ones under the playhead. */
+    void _updateLitKeys();
+
+    Colour _getLitKeyColour(int inProgram) const;
+
     /** Shades the stretch a running transcription has not reached yet. Nothing while idle. */
     void _drawTranscriptionFrontier(Graphics& g) const;
 
@@ -81,6 +128,14 @@ private:
     NeuralNoteAudioProcessor* mProcessor;
 
     Playhead mPlayhead;
+
+    /** Length on screen of the longest note, in seconds. */
+    double mLongestNoteSeconds = 0.0;
+
+    std::optional<HoveredNote> mHoveredNote;
+    NoteInfoLabel mNoteLabel;
+
+    std::optional<NoteEvent> mAuditionedNote;
 
     VBlankAttachment mVBlankAttachment;
 

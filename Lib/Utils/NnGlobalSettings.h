@@ -51,6 +51,11 @@ void setEditorScale(double inScale);
 bool getTooltipsVisible();
 void setTooltipsVisible(bool inVisible);
 
+/** Whether a lit key is split into its instruments' colours, rather than all being of one colour.
+    On by default. */
+bool getKeysLitPerInstrument();
+void setKeysLitPerInstrument(bool inPerInstrument);
+
 ComputeDeviceChoice getComputeDevice();
 void setComputeDevice(const ComputeDeviceChoice& inChoice);
 

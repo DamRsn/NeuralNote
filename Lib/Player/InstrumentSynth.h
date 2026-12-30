@@ -41,6 +41,11 @@ struct tsf;
 class InstrumentSynth
 {
 public:
+    // The piano the on-screen keyboard plays. Apart from the transcription's own piano, so that no
+    // mute or solo in the mixer silences it.
+    static constexpr int KEYBOARD_PROGRAM = NUM_INSTRUMENT_IDS;
+    static constexpr int NUM_PROGRAMS = NUM_INSTRUMENT_IDS + 1;
+
     InstrumentSynth();
 
     ~InstrumentSynth();
@@ -52,9 +57,12 @@ public:
      * audio callback held off. A no-op for an instrument that already exists, and while the
      * soundfont is still loading -- the caller does not have to sequence itself against that.
      *
-     * @param inProgram 0-127, or msl::DRUM_PROGRAM.
+     * @param inProgram 0-127, msl::DRUM_PROGRAM or KEYBOARD_PROGRAM.
      */
     void ensureInstrument(int inProgram);
+
+    /** @return Whether inProgram has its tsf instance already. Message thread, no lock needed. */
+    bool hasInstrument(int inProgram) const;
 
     /** Drops every instrument. Message thread, with the audio callback held off. */
     void reset();
@@ -71,6 +79,12 @@ public:
                       std::span<const SynthEvent> inEvents,
                       int inNumSamples,
                       float inGain);
+
+    /**
+     * Applies one event right away, ahead of those of the next processBlock. Its sample offset is
+     * ignored. Audio thread only.
+     */
+    void handleEvent(const SynthEvent& inEvent);
 
     /** Releases every sounding voice on every instrument, drums included. Audio thread only. */
     void allNotesOff();
@@ -150,8 +164,6 @@ private:
     /** Copies each instrument's window into mMeterMeanSquare. End of the block, audio thread. */
     void _publishMeters();
 
-    void _handleEvent(const SynthEvent& inEvent);
-
     // The soundfont every instrument's instance is a copy of. Never used to render.
     tsf* mFont = nullptr;
 
@@ -163,14 +175,14 @@ private:
     std::vector<std::unique_ptr<Instrument>> mInstruments;
 
     // Program to index in mInstruments, or -1. Saves a search per event on the audio thread.
-    std::array<int, NUM_INSTRUMENT_IDS> mIndexForProgram;
+    std::array<int, NUM_PROGRAMS> mIndexForProgram;
 
-    std::array<AtomicInstrumentParams, NUM_INSTRUMENT_IDS> mParams;
-    std::array<InstrumentParams, NUM_INSTRUMENT_IDS> mSnapshot {};
+    std::array<AtomicInstrumentParams, NUM_PROGRAMS> mParams;
+    std::array<InstrumentParams, NUM_PROGRAMS> mSnapshot {};
 
     // The levels mParams' owner reads back. Indexed by program rather than by position in
     // mInstruments, so the UI never has to look at the vector the audio thread walks.
-    std::array<std::atomic<float>, NUM_INSTRUMENT_IDS> mMeterMeanSquare {};
+    std::array<std::atomic<float>, NUM_PROGRAMS> mMeterMeanSquare {};
 
     static_assert(std::atomic<float>::is_always_lock_free);
 

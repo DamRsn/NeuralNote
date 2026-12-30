@@ -368,6 +368,17 @@ void NeuralNoteMainView::_buildSettingsMenu()
     });
     mSettingsMenu->addItem(tooltip_visibility_item);
 
+    auto key_colours_item = PopupMenu::Item("Light up keys in instrument colours");
+    key_colours_item.setID(++item_id);
+    mSettingsMenuItemsShouldBeTicked.emplace_back(key_colours_item.itemID,
+                                                  [] { return NnGlobalSettings::getKeysLitPerInstrument(); });
+    key_colours_item.setTicked(mSettingsMenuItemsShouldBeTicked.back().second());
+    key_colours_item.setAction([this] {
+        NnGlobalSettings::setKeysLitPerInstrument(!NnGlobalSettings::getKeysLitPerInstrument());
+        _refreshSettingsMenu();
+    });
+    mSettingsMenu->addItem(key_colours_item);
+
     // The editor applies this factor, clamped to what the display can hold, and writes back the
     // one it used -- so a preset too large for the screen ends up unticked.
     PopupMenu scale_menu;
