@@ -68,6 +68,11 @@ VisualizationPanel::VisualizationPanel(NeuralNoteAudioProcessor* processor)
             onModelInUseChanged();
         }
     };
+    mModelDownloadPanel.onVisibilityChanged = [this] {
+        if (onModelPanelVisibilityChanged != nullptr) {
+            onModelPanelVisibilityChanged();
+        }
+    };
     addChildComponent(mModelDownloadPanel);
 
     mStatusBar.onVerticalZoomChange = [this](float inNorm) {

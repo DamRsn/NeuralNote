@@ -66,7 +66,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::_loadModel(ModelSize inModelSize, co
     msl::LoadOptions options;
     options.device = device_index;
     options.should_cancel = [this] { return mCancelRequested.load(); };
-    options.on_progress = [this](float inProgress) { mProgress = Progress {Phase::LoadingModel, inProgress}; };
+    options.on_progress = [this](float inProgress) { _reportProgress({Phase::LoadingModel, inProgress}); };
 
     NnLogger::write(NnLogger::Level::Info,
                     "MuscriptorEngine: loading " + model_file.getFileName() + " ("
@@ -172,13 +172,13 @@ MuscriptorEngine::Outcome MuscriptorEngine::transcribeToMIDI(ModelSize inModelSi
         NnLogger::write(NnLogger::Level::Info, "MuscriptorEngine: model unloaded");
     }};
 
-    mProgress = Progress {Phase::Transcribing, inStartProgress};
+    _reportProgress({Phase::Transcribing, inStartProgress});
 
     const std::span<const float> samples(inAudio, static_cast<size_t>(inNumSamples));
 
     // Runs on this thread, once per 5 s chunk, with notes that are final and never re-reported.
     // Staged rather than applied: post-processing and the UI belong to the message thread, which
-    // drains this on its own timer.
+    // drains this when onUpdate says so.
     const msl::NoteCallback callback = [this](const msl::TranscriptionUpdate& inUpdate) {
         {
             const std::lock_guard<std::mutex> lock(mStagingMutex);
@@ -199,7 +199,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::transcribeToMIDI(ModelSize inModelSi
             }
         }
 
-        mProgress = Progress {Phase::Transcribing, inUpdate.progress};
+        _reportProgress({Phase::Transcribing, inUpdate.progress});
 
         NnLogger::write(NnLogger::Level::Debug,
                         "MuscriptorEngine: chunk: " + String(inUpdate.new_notes.size())
@@ -252,7 +252,7 @@ MuscriptorEngine::Outcome MuscriptorEngine::transcribeToMIDI(ModelSize inModelSi
         mFinalNotes.push_back(toNoteEvent(note));
     }
 
-    mProgress = Progress {Phase::Transcribing, 1.f};
+    _reportProgress({Phase::Transcribing, 1.f});
 
     return Outcome::Success;
 }
@@ -314,4 +314,13 @@ bool MuscriptorEngine::isCancelRequested() const
 MuscriptorEngine::Progress MuscriptorEngine::getProgress() const
 {
     return mProgress.load();
+}
+
+void MuscriptorEngine::_reportProgress(Progress inProgress)
+{
+    mProgress = inProgress;
+
+    if (onUpdate != nullptr) {
+        onUpdate();
+    }
 }

@@ -19,8 +19,8 @@
 
 class NeuralNoteMainView
     : public nn::accessibility::Group<Component>
-    , public Timer
     , public ValueTree::Listener
+    , private juce::ChangeListener
 {
 public:
     explicit NeuralNoteMainView(NeuralNoteAudioProcessor& processor);
@@ -30,8 +30,6 @@ public:
     void resized() override;
 
     void paint(Graphics& g) override;
-
-    void timerCallback() override;
 
     void repaintPianoRoll();
 
@@ -48,6 +46,9 @@ public:
 
 private:
     void updateEnablements();
+
+    /** The processor's state has changed, or the transcription has progressed. */
+    void changeListenerCallback(juce::ChangeBroadcaster* inSource) override;
 
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
 
@@ -66,8 +67,6 @@ private:
     void _seekBy(double inSeconds);
 
     NeuralNoteAudioProcessor& mProcessor;
-
-    State mPrevState = EmptyAudioAndMidiRegions;
 
     TopBar mTopBar;
     Sidebar mSidebar;

@@ -51,6 +51,9 @@ public:
 
     State getState() const { return mState.load(); }
 
+    /** Tells its listeners, on the message thread, that getState has changed. */
+    juce::ChangeBroadcaster& getStateBroadcaster() { return mStateBroadcaster; }
+
     /**
      * @return Whether there is audio to play, and a piano roll and a time axis to draw against it.
      *         True from the moment a file is loaded: the transcription is what fills the roll, not
@@ -79,15 +82,15 @@ public:
         return state == Processing || state == Paused;
     }
 
-    void setStateToRecording() { mState.store(Recording); }
+    void setStateToRecording() { _setState(Recording); }
 
-    void setStateToAudioLoaded() { mState.store(AudioLoaded); }
+    void setStateToAudioLoaded() { _setState(AudioLoaded); }
 
-    void setStateToProcessing() { mState.store(Processing); }
+    void setStateToProcessing() { _setState(Processing); }
 
-    void setStateToPaused() { mState.store(Paused); }
+    void setStateToPaused() { _setState(Paused); }
 
-    void setStateToPopulatedAudioAndMidiRegions() { mState.store(PopulatedAudioAndMidiRegions); }
+    void setStateToPopulatedAudioAndMidiRegions() { _setState(PopulatedAudioAndMidiRegions); }
 
     /** Drops the audio and the transcription both, back to an empty window. */
     void clear();
@@ -122,6 +125,9 @@ public:
     void removeListenerFromStateValueTree(ValueTree::Listener* inListener);
 
 private:
+    /** Not for the audio thread: it posts a message. */
+    void _setState(State inState);
+
     static ValueTree _createDefaultValueTree();
 
     void _updateValueTree(const ValueTree& inNewState);
@@ -152,6 +158,7 @@ private:
     std::array<RangedAudioParameter*, ParameterHelpers::TotalNumParams> mParams {};
 
     std::atomic<State> mState = EmptyAudioAndMidiRegions;
+    juce::ChangeBroadcaster mStateBroadcaster;
 
     std::unique_ptr<SourceAudioManager> mSourceAudioManager;
     std::unique_ptr<Player> mPlayer;

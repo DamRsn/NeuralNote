@@ -19,7 +19,7 @@ public:
     /** @param inSource Any component of the window to speak from. */
     ActivityAnnouncer(NeuralNoteAudioProcessor& inProcessor, juce::Component& inSource);
 
-    /** Announces what changed since the last call. To be called regularly. */
+    /** Announces what changed since the last call. To be called on every state change and progress update. */
     void update();
 
 private:

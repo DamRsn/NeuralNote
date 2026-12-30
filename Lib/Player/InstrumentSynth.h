@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <span>
 #include <vector>
@@ -41,7 +42,7 @@ struct tsf;
  * ensureInstrument in particular must be called with the audio callback held off, because it
  * allocates and appends to the list processBlock walks.
  */
-class InstrumentSynth
+class InstrumentSynth : private AsyncUpdater
 {
 public:
     // The piano the on-screen keyboard plays. Apart from the transcription's own piano, so that no
@@ -51,7 +52,7 @@ public:
 
     InstrumentSynth();
 
-    ~InstrumentSynth();
+    ~InstrumentSynth() override;
 
     void prepareToPlay(double inSampleRate, int inSamplesPerBlock);
 
@@ -94,6 +95,9 @@ public:
 
     /** @return Whether the soundfont has finished loading. Until then this renders silence. */
     bool isReady() const { return mFontReady.load(std::memory_order_acquire); }
+
+    /** Called once the soundfont has finished loading, unless it failed to. Set and called on the message thread. */
+    std::function<void()> onReady;
 
     // Per-instrument parameters. Message thread; the audio thread reads them once per block.
     void setGainDb(int inProgram, float inGainDb);
@@ -155,6 +159,8 @@ private:
         bool muted = false;
         bool soloed = false;
     };
+
+    void handleAsyncUpdate() override;
 
     void _loadFont();
 

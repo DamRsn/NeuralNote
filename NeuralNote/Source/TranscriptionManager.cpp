@@ -147,12 +147,21 @@ TranscriptionManager::TranscriptionManager(NeuralNoteAudioProcessor* inProcessor
 {
     mProcessor->addListenerToStateValueTree(this);
 
-    startTimerHz(30);
+    mMuscriptorEngine.onUpdate = [this] { triggerAsyncUpdate(); };
+    mDettatoEngine.onUpdate = [this] { triggerAsyncUpdate(); };
+
+    // A restored session can have its notes before the synth has its soundfont, and until then no
+    // instrument can be created for them.
+    mProcessor->getPlayer()->getInstrumentSynth()->onReady = [this] {
+        if (mProcessor->hasTranscription()) {
+            _ensureSynthInstruments();
+        }
+    };
 }
 
 TranscriptionManager::~TranscriptionManager()
 {
-    stopTimer();
+    mProcessor->getPlayer()->getInstrumentSynth()->onReady = nullptr;
     mProcessor->removeListenerFromStateValueTree(this);
 
     // ~ThreadPool waits 5 s and then kills the thread by force. Cancel and wait here instead, long
@@ -163,12 +172,12 @@ TranscriptionManager::~TranscriptionManager()
 
     const bool jobs_finished = mThreadPool.removeAllJobs(true, 30000);
     jassertquiet(jobs_finished);
+
+    cancelPendingUpdate();
 }
 
-void TranscriptionManager::timerCallback()
+void TranscriptionManager::handleAsyncUpdate()
 {
-    _catchUpSynthInstrumentsOnceFontReady();
-
     if (mNoteDynamicsChanged.exchange(false) && mProcessor->hasTranscription()) {
         _updatePostProcessing();
         _repaintPianoRoll();
@@ -181,6 +190,7 @@ void TranscriptionManager::timerCallback()
 
     if (mJobActive) {
         _drainEngine();
+        sendChangeMessage();
     }
 }
 
@@ -190,6 +200,7 @@ void TranscriptionManager::valueTreePropertyChanged(ValueTree& treeWhoseProperty
 
     if (property == NnId::NoteDynamicsId) {
         mNoteDynamicsChanged = true;
+        triggerAsyncUpdate();
     }
 }
 
@@ -200,8 +211,8 @@ void TranscriptionManager::_drainEngine()
         return;
     }
 
-    // Gated on the drain having something, so this runs at the model's pace -- once per 5 s of
-    // audio -- rather than at the timer's.
+    // Gated on the drain having something, so this runs once per 5 s chunk of audio rather than on
+    // every progress update.
     if (mMuscriptorEngine.drainNewNotes(mRawNotes, mFinalizedThrough, mResumePoint, mResumeProgress)) {
         // No resume point means every note is reported and only their velocities are missing. Until
         // the job ends, what is saved stays the last resumable state rather than a finished
@@ -243,6 +254,7 @@ void TranscriptionManager::_runModel()
     // Published last: the message thread treats this as the signal that the job is done with
     // everything it owns, and clearing while a job is in flight would race with it.
     mJobFinished = true;
+    triggerAsyncUpdate();
 }
 
 void TranscriptionManager::_finishJobNotes()
@@ -311,7 +323,7 @@ void TranscriptionManager::_handleFinishedJob()
     bool keep = !mDiscardOnStop && mJobOutcome != Outcome::CannotResume;
 
     if (keep) {
-        // Whatever landed between the last timer tick and the stop belongs to the paused transcription.
+        // Whatever landed between the last update and the stop belongs to the paused transcription.
         // A dettato job leaves nothing, so pausing it ends as discarding it does.
         _drainEngine();
         keep = !mResumePoint.empty();
@@ -373,6 +385,8 @@ void TranscriptionManager::_updatePostProcessing()
         // scheduler takes ownership of what it is given.
         auto notes_to_play = mPostProcessedNotes;
         mProcessor->getPlayer()->getSynthController()->setNotes(notes_to_play);
+
+        sendChangeMessage();
     }
 }
 
@@ -402,21 +416,6 @@ void TranscriptionManager::_ensureSynthInstruments()
         if (seen[program]) {
             synth->ensureInstrument(static_cast<int>(program));
         }
-    }
-}
-
-void TranscriptionManager::_catchUpSynthInstrumentsOnceFontReady()
-{
-    if (mDidCatchUpSynthInstruments || !mProcessor->hasTranscription()) {
-        return;
-    }
-
-    if (mProcessor->getPlayer()->getInstrumentSynth()->isReady()) {
-        // Whatever _ensureSynthInstruments has already run so far may have found the synth not
-        // ready yet and done nothing; this repeats it exactly once now that it is, for every
-        // instrument the current notes name. A no-op for any instrument that already exists.
-        _ensureSynthInstruments();
-        mDidCatchUpSynthInstruments = true;
     }
 }
 
@@ -507,7 +506,7 @@ void TranscriptionManager::startTranscription()
 {
     jassert(MessageManager::getInstance()->isThisTheMessageThread());
 
-    // The Transcribe button only hides on the next timer tick, so a second click can arrive while
+    // The Transcribe button only hides once the state change is delivered, so a second click can arrive while
     // the first job is already running. Everything below writes state that job owns.
     if (mProcessor->getState() != AudioLoaded || mJobActive.load()) {
         return;
@@ -517,7 +516,7 @@ void TranscriptionManager::startTranscription()
     // run uses the one that is there.
     const std::optional<ModelSize> model_size = NNFileUtils::getInstalledModelSize(NnGlobalSettings::getModelSize());
 
-    // The checkpoint went since the button was shown. The model panel's next poll replaces the button.
+    // The checkpoint went since the button was shown. The model panel's next check replaces the button.
     if (!model_size.has_value()) {
         return;
     }

@@ -23,9 +23,11 @@
  * so a dropped connection or a closed plugin only costs what was not written yet. The finished
  * part is checked against the digest in ModelManifest.h, then renamed into place.
  *
+ * Broadcasts a change when a download changes phase or gains a percent.
+ *
  * start, cancel and getStatus are for the message thread.
  */
-class ModelDownloader
+class ModelDownloader : public juce::ChangeBroadcaster
 {
 public:
     enum class Phase { Idle, Downloading, Verifying, Failed };
@@ -49,7 +51,7 @@ public:
     ModelDownloader();
 
     /** Stops every download, keeping their part files. Blocks while one is being verified. */
-    ~ModelDownloader();
+    ~ModelDownloader() override;
 
     /** Does nothing while this size is already busy. Resumes a part file if there is one. */
     void start(ModelSize inModelSize);

@@ -48,7 +48,7 @@ constexpr int FOOTER_GAP = 10;
 constexpr int BUTTON_HEIGHT = 26;
 constexpr float ICON_SIZE = 13.0f;
 constexpr float BAR_CORNER = 2.0f;
-constexpr int POLL_HZ = 10;
+constexpr int POLL_HZ = 1;
 
 const juce::String VERIFYING_CAPTION = "VERIFYING";
 constexpr float CAPTION_TRACKING = 0.06f;
@@ -332,14 +332,14 @@ ModelDownloadPanel::ModelDownloadPanel(NeuralNoteAudioProcessor& inProcessor)
             size,
             [this, size] {
                 mProcessor.getModelDownloader().start(size);
-                timerCallback();
+                _refresh();
             },
             [this, size] { mProcessor.getModelDownloader().cancel(size); });
 
         row->onClick = [this, size] {
             if (NNFileUtils::isModelInstalled(size) && mInUse != size) {
                 NnGlobalSettings::setModelSize(size);
-                timerCallback();
+                _refresh();
             }
         };
         addAndMakeVisible(*row);
@@ -375,9 +375,14 @@ ModelDownloadPanel::ModelDownloadPanel(NeuralNoteAudioProcessor& inProcessor)
 
     // Also while hidden: noticing the last checkpoint disappear is what brings the panel back.
     startTimerHz(POLL_HZ);
+
+    mProcessor.getModelDownloader().addChangeListener(this);
 }
 
-ModelDownloadPanel::~ModelDownloadPanel() = default;
+ModelDownloadPanel::~ModelDownloadPanel()
+{
+    mProcessor.getModelDownloader().removeChangeListener(this);
+}
 
 int ModelDownloadPanel::getIdealWidth()
 {
@@ -397,7 +402,29 @@ void ModelDownloadPanel::setCloseButtonVisible(bool inVisible)
     mCloseButton.setVisible(inVisible);
 }
 
+void ModelDownloadPanel::visibilityChanged()
+{
+    if (isVisible()) {
+        _refresh();
+    }
+
+    if (onVisibilityChanged != nullptr) {
+        onVisibilityChanged();
+    }
+}
+
+void ModelDownloadPanel::changeListenerCallback(juce::ChangeBroadcaster* inSource)
+{
+    juce::ignoreUnused(inSource);
+    _refresh();
+}
+
 void ModelDownloadPanel::timerCallback()
+{
+    _refresh();
+}
+
+void ModelDownloadPanel::_refresh()
 {
     const bool has_installed_model = NNFileUtils::isAnyModelInstalled();
     const bool installed_changed = has_installed_model != mHasInstalledModel;

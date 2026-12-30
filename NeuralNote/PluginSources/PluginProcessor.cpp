@@ -125,7 +125,7 @@ void NeuralNoteAudioProcessor::clear()
     mSourceAudioManager->clear();
     mTranscriptionManager->clear();
 
-    mState.store(EmptyAudioAndMidiRegions);
+    _setState(EmptyAudioAndMidiRegions);
 
     // Every clear path has to reset the view too, not just the clear button: a cancelled or failed
     // transcription otherwise leaves the audio region sized and scrolled for audio that is gone.
@@ -141,7 +141,7 @@ void NeuralNoteAudioProcessor::clearTranscription()
 
     // Falls back to Empty rather than asserting: a run that failed before any audio was acquired
     // has nothing to go back to.
-    mState.store(mSourceAudioManager->getNumSamplesDownAcquired() > 0 ? AudioLoaded : EmptyAudioAndMidiRegions);
+    _setState(mSourceAudioManager->getNumSamplesDownAcquired() > 0 ? AudioLoaded : EmptyAudioAndMidiRegions);
 
     // Re-sizes the audio region from the current sample count, which is unchanged here -- so this
     // is the same call as clear()'s and it leaves the waveform where it is.
@@ -204,6 +204,13 @@ void NeuralNoteAudioProcessor::addListenerToStateValueTree(ValueTree::Listener* 
 void NeuralNoteAudioProcessor::removeListenerFromStateValueTree(ValueTree::Listener* inListener)
 {
     mValueTree.removeListener(inListener);
+}
+
+void NeuralNoteAudioProcessor::_setState(State inState)
+{
+    if (mState.exchange(inState) != inState) {
+        mStateBroadcaster.sendChangeMessage();
+    }
 }
 
 ValueTree NeuralNoteAudioProcessor::_createDefaultValueTree()

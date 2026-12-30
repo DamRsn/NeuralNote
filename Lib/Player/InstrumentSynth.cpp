@@ -62,6 +62,8 @@ InstrumentSynth::~InstrumentSynth()
     const bool finished = mLoadPool.removeAllJobs(true, 30000);
     jassertquiet(finished);
 
+    cancelPendingUpdate();
+
     mInstruments.clear();
 
     tsf_close(mFont);
@@ -83,6 +85,14 @@ void InstrumentSynth::_loadFont()
 
     mFont = font;
     mFontReady.store(true, std::memory_order_release);
+    triggerAsyncUpdate();
+}
+
+void InstrumentSynth::handleAsyncUpdate()
+{
+    if (onReady != nullptr) {
+        onReady();
+    }
 }
 
 void InstrumentSynth::prepareToPlay(double inSampleRate, int inSamplesPerBlock)

@@ -122,7 +122,7 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
             mPlayPauseButton.setToggleState(false, juce::dontSendNotification);
         }
 
-        syncTransportToggles();
+        syncPlayToggle();
     };
     add_transport(mPlayPauseButton, NeuralNoteTooltips::play_pause);
 
@@ -211,6 +211,13 @@ TopBar::TopBar(NeuralNoteAudioProcessor& inProcessor)
     addAndMakeVisible(mSettingsButton);
 
     updateEnablements();
+
+    startTimerHz(20);
+}
+
+void TopBar::timerCallback()
+{
+    syncPlayToggle();
 }
 
 void TopBar::resized()
@@ -323,36 +330,33 @@ void TopBar::updateEnablements()
     mFollowButton.setEnabled(can_play);
     mRecordButton.setEnabled(state == EmptyAudioAndMidiRegions || state == Recording);
 
+    // A recording also ends without a click, when the host changes the sample rate.
+    if (mRecordButton.getToggleState() && state != Recording) {
+        mRecordButton.setToggleState(false, juce::dontSendNotification);
+    }
+
     mMasterGainSlider.setAlpha(can_play ? 1.0f : nn::DISABLED_ALPHA);
 
-    _refreshMixAvailability();
+    refreshMixAvailability();
 
     repaint();
 }
 
-void TopBar::syncTransportToggles()
+void TopBar::syncPlayToggle()
 {
-    // Notes arrive chunk by chunk during a run, so the mix becomes available part-way through one
-    // rather than at a state change. This is the only thing watching for that.
-    _refreshMixAvailability();
-
     const bool is_playing = mProcessor.getPlayer()->isPlaying();
 
     if (mPlayPauseButton.getToggleState() != is_playing) {
         mPlayPauseButton.setToggleState(is_playing, juce::dontSendNotification);
     }
 
-    // Guarded: this runs off a 20 Hz timer, and setIcon repaints whether or not the icon changed.
+    // Guarded: this runs on a timer, and setIcon repaints whether or not the icon changed.
     if (mShowingPauseIcon != is_playing) {
         mShowingPauseIcon = is_playing;
 
         mPlayPauseButton.setIcon(is_playing ? nn::icons::pause : nn::icons::play,
                                  NnFlatButton::IconStyle::filled,
                                  is_playing ? 16.0f : 15.0f);
-    }
-
-    if (mRecordButton.getToggleState() && mProcessor.getState() != Recording) {
-        mRecordButton.setToggleState(false, juce::sendNotification);
     }
 }
 
@@ -405,7 +409,7 @@ bool TopBar::_hasTranscription() const
     return mProcessor.getInstrumentMixer()->getTotalNoteCount() > 0;
 }
 
-void TopBar::_refreshMixAvailability()
+void TopBar::refreshMixAvailability()
 {
     const bool held = !_hasTranscription();
 
