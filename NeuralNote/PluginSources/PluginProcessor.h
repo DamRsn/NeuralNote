@@ -43,7 +43,9 @@ enum State {
     PopulatedAudioAndMidiRegions
 };
 
-class NeuralNoteAudioProcessor : public PluginHelpers::ProcessorBase
+class NeuralNoteAudioProcessor
+    : public PluginHelpers::ProcessorBase
+    , private juce::AsyncUpdater
 {
 public:
     NeuralNoteAudioProcessor();
@@ -58,6 +60,10 @@ public:
 
     void getStateInformation(MemoryBlock& destData) override;
 
+    /**
+     * Any thread. Off the message thread, only the parameters are set right away: the rest changes what
+     * the editor shows, so it is applied on the message thread shortly after.
+     */
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     State getState() const { return mState.load(); }
@@ -151,6 +157,15 @@ private:
 
     void _updateValueTree(const ValueTree& inNewState);
 
+    /** Applies everything in a full state but the parameters. Message thread. */
+    void _applyState(const ValueTree& inFullState);
+
+    /** Restores the transcription, then the playhead. The audio has to be there. Message thread. */
+    void _restoreTranscription(const ValueTree& inFullState);
+
+    /** Applies the state another thread has left in mUnappliedState. */
+    void handleAsyncUpdate() override;
+
     // First, so everything below can log while it is built and torn down.
     SharedResourcePointer<NnLogger> mLogger;
 
@@ -179,10 +194,16 @@ private:
     std::atomic<State> mState = EmptyAudioAndMidiRegions;
     juce::ChangeBroadcaster mStateBroadcaster;
 
-    // The full state restored last, while its audio is loading. A host can restore and save from any
-    // thread. A session saved meanwhile gets its transcription from here.
+    // The full state restored last from another thread, until the message thread has applied it. A
+    // session saved meanwhile is this one.
+    ValueTree mUnappliedState;
+
+    // The full state applied last, while its audio is loading. A session saved meanwhile gets its
+    // transcription from here.
     ValueTree mPendingState;
-    CriticalSection mPendingStateLock;
+
+    // Guards both, as a host can save and restore from any thread.
+    CriticalSection mRestoredStatesLock;
 
     std::unique_ptr<SourceAudioManager> mSourceAudioManager;
     std::unique_ptr<Player> mPlayer;

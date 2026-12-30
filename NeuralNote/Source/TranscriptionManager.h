@@ -100,7 +100,7 @@ private:
      */
     void handleAsyncUpdate() override;
 
-    /** Leaves a new note dynamics setting for handleAsyncUpdate, as hosts can restore a state from any thread. */
+    /** Leaves a new note dynamics setting for handleAsyncUpdate, so that several in a row are applied once. */
     void valueTreePropertyChanged(ValueTree& treeWhosePropertyHasChanged, const Identifier& property) override;
 
     /** Queues the job with mJob* set. Message thread. */

@@ -178,7 +178,7 @@ void Player::reset()
     setPlayingState(false);
     mPlayheadTime = 0;
 
-    // A host can restore a state from another thread. A note held meanwhile ends when the mouse is released.
+    // A host can end an empty recording from another thread. A note held meanwhile ends when the mouse is released.
     if (MessageManager::existsAndIsCurrentThread()) {
         stopAudition();
     }

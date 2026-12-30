@@ -23,6 +23,8 @@ NeuralNoteAudioProcessor::NeuralNoteAudioProcessor()
 
 NeuralNoteAudioProcessor::~NeuralNoteAudioProcessor()
 {
+    cancelPendingUpdate();
+
     // A host deletes every instance before it unloads the binary.
     ComputeDevices::waitForBackgroundWork();
 
@@ -70,20 +72,26 @@ void NeuralNoteAudioProcessor::getStateInformation(MemoryBlock& destData)
     full_state_tree.appendChild(apvts, nullptr);
 
     // NEURAL NOTE STATE
+    ValueTree unapplied_state;
     ValueTree pending_state;
 
     {
-        const ScopedLock sl(mPendingStateLock);
-        pending_state = mPendingState;
+        const ScopedLock sl(mRestoredStatesLock);
+        unapplied_state = mUnappliedState;
+        pending_state = unapplied_state.isValid() ? unapplied_state : mPendingState;
     }
 
-    // Update value tree with current state. While a session's audio loads, it still holds the
-    // restored playhead and the player has none.
-    if (!pending_state.isValid()) {
-        mPlayer->saveStateToValueTree();
-    }
+    if (unapplied_state.isValid()) {
+        full_state_tree.appendChild(unapplied_state.getChildWithName(NnId::NeuralNoteStateId).createCopy(), nullptr);
+    } else {
+        // Update value tree with current state. While a session's audio loads, it still holds the
+        // restored playhead and the player has none.
+        if (!pending_state.isValid()) {
+            mPlayer->saveStateToValueTree();
+        }
 
-    full_state_tree.appendChild(mValueTree, nullptr);
+        full_state_tree.appendChild(mValueTree, nullptr);
+    }
 
     if (pending_state.isValid()) {
         for (const auto& id: {NnId::TranscriptionId, NnId::PartialTranscriptionId}) {
@@ -129,20 +137,66 @@ void NeuralNoteAudioProcessor::setStateInformation(const void* data, int sizeInB
 
     ParameterHelpers::updateParametersFromState(full_state_tree.getChildWithName(NnId::ParametersId), mParams);
 
-    _updateValueTree(full_state_tree.getChildWithName(NnId::NeuralNoteStateId));
+    const bool is_message_thread = MessageManager::existsAndIsCurrentThread();
 
     {
-        // Setting the value tree starts loading the audio the notes belong to, unless it is there
-        // already. The lock makes sure that a load finishing right now finds the pending state.
-        const ScopedLock sl(mPendingStateLock);
-
-        if (getState() == LoadingAudio) {
-            mPendingState = full_state_tree;
-            return;
-        }
+        // The state restored last wins, so this one also replaces one that is not applied yet.
+        const ScopedLock sl(mRestoredStatesLock);
+        mUnappliedState = is_message_thread ? ValueTree() : full_state_tree;
     }
 
-    mTranscriptionManager->restoreFromStateTree(full_state_tree);
+    if (is_message_thread) {
+        _applyState(full_state_tree);
+    } else {
+        triggerAsyncUpdate();
+    }
+}
+
+void NeuralNoteAudioProcessor::handleAsyncUpdate()
+{
+    ValueTree state;
+
+    {
+        const ScopedLock sl(mRestoredStatesLock);
+        state = mUnappliedState;
+    }
+
+    if (!state.isValid()) {
+        return;
+    }
+
+    _applyState(state);
+
+    // Only now, so that a session saved from another thread is never half restored.
+    const ScopedLock sl(mRestoredStatesLock);
+
+    if (mUnappliedState == state) {
+        mUnappliedState = {};
+    }
+}
+
+void NeuralNoteAudioProcessor::_applyState(const ValueTree& inFullState)
+{
+    // Starts loading the audio the notes belong to, unless it is there already.
+    _updateValueTree(inFullState.getChildWithName(NnId::NeuralNoteStateId));
+
+    if (getState() == LoadingAudio) {
+        const ScopedLock sl(mRestoredStatesLock);
+        mPendingState = inFullState;
+        return;
+    }
+
+    _restoreTranscription(inFullState);
+}
+
+void NeuralNoteAudioProcessor::_restoreTranscription(const ValueTree& inFullState)
+{
+    mTranscriptionManager->restoreFromStateTree(inFullState);
+
+    // Last: dropping a previous transcription rewinds the player.
+    const double duration = mSourceAudioManager->getAudioSampleDuration();
+    const double position = mValueTree.getProperty(NnId::PlayheadPositionSecId);
+    mPlayer->setPlayheadPositionSeconds(jlimit(0.0, duration, position));
 }
 
 void NeuralNoteAudioProcessor::restorePendingState()
@@ -150,7 +204,7 @@ void NeuralNoteAudioProcessor::restorePendingState()
     ValueTree pending_state;
 
     {
-        const ScopedLock sl(mPendingStateLock);
+        const ScopedLock sl(mRestoredStatesLock);
         pending_state = mPendingState;
     }
 
@@ -158,14 +212,10 @@ void NeuralNoteAudioProcessor::restorePendingState()
         return;
     }
 
-    const double duration = mSourceAudioManager->getAudioSampleDuration();
-    const double position = mValueTree.getProperty(NnId::PlayheadPositionSecId);
-    mPlayer->setPlayheadPositionSeconds(jlimit(0.0, duration, position));
-
-    mTranscriptionManager->restoreFromStateTree(pending_state);
+    _restoreTranscription(pending_state);
 
     // Only now, so that a session saved from another thread always has the transcription.
-    const ScopedLock sl(mPendingStateLock);
+    const ScopedLock sl(mRestoredStatesLock);
 
     if (mPendingState == pending_state) {
         mPendingState = {};
@@ -175,7 +225,7 @@ void NeuralNoteAudioProcessor::restorePendingState()
 void NeuralNoteAudioProcessor::clear()
 {
     {
-        const ScopedLock sl(mPendingStateLock);
+        const ScopedLock sl(mRestoredStatesLock);
         mPendingState = {};
     }
 
