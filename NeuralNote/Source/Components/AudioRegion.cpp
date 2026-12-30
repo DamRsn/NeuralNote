@@ -63,6 +63,7 @@ void AudioRegion::resized()
 void AudioRegion::updateEnablements()
 {
     mLoadButton.setVisible(mProcessor->getState() == EmptyAudioAndMidiRegions);
+    repaint();
 }
 
 void AudioRegion::paint(Graphics& g)
@@ -124,8 +125,7 @@ void AudioRegion::_paintWaveform(Graphics& g) const
     }
 
     const auto amplitude_to_y = [](float inAmplitude) {
-        return nn::metrics::waveformCentreY
-               - juce::jlimit(-1.0f, 1.0f, inAmplitude) * nn::metrics::waveformAmpHalfSpan;
+        return nn::metrics::waveformCentreY - juce::jlimit(-1.0f, 1.0f, inAmplitude) * nn::metrics::waveformAmpHalfSpan;
     };
 
     juce::RectangleList<float> waveform;
@@ -180,6 +180,13 @@ void AudioRegion::_paintDropZone(Graphics& g) const
 
     g.setColour(mIsFileOver ? nn::colours::ctaBorder : nn::colours::dropZoneBorder);
     g.fillPath(dashed);
+
+    if (mProcessor->getState() == LoadingAudio) {
+        g.setColour(nn::colours::textScale);
+        nn::drawTrackedText(
+            g, "LOADING AUDIO", nn::fonts::meta(), zone, juce::Justification::centred, DROP_HINT_TRACKING);
+        return;
+    }
 
     auto hint =
         getLocalBounds()

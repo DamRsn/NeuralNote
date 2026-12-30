@@ -76,6 +76,12 @@ public:
      */
     void append(std::span<const float> inSamples);
 
+    /**
+     * Takes over the peaks of inOther, leaving it empty. What inOther borrowed is now borrowed by
+     * this. inOther must not be in use elsewhere.
+     */
+    void takeFrom(WaveformPeaks& inOther);
+
     void clear();
 
     int64_t getNumSamples() const;

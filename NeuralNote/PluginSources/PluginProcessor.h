@@ -21,6 +21,9 @@ class NeuralNoteMainView;
 class NeuralNoteEditor;
 
 /**
+ * LoadingAudio is a file or a finished recording being read and resampled in the background. Nothing
+ * can be played or transcribed yet.
+ *
  * AudioLoaded is audio in, nothing transcribed: the transport works, the piano roll is empty, and
  * the model has not been asked to run. Loading a file lands here rather than starting a
  * transcription, because a run takes minutes and the user gets to pick instruments first. A run
@@ -30,7 +33,15 @@ class NeuralNoteEditor;
  * TranscriptionManager::getFinalizedThrough, and it can be resumed from there. A run that is paused
  * or fails after its first chunk lands here, and so does reopening a state saved while one was running.
  */
-enum State { EmptyAudioAndMidiRegions = 0, Recording, AudioLoaded, Processing, Paused, PopulatedAudioAndMidiRegions };
+enum State {
+    EmptyAudioAndMidiRegions = 0,
+    Recording,
+    LoadingAudio,
+    AudioLoaded,
+    Processing,
+    Paused,
+    PopulatedAudioAndMidiRegions
+};
 
 class NeuralNoteAudioProcessor : public PluginHelpers::ProcessorBase
 {
@@ -83,6 +94,8 @@ public:
     }
 
     void setStateToRecording() { _setState(Recording); }
+
+    void setStateToLoadingAudio() { _setState(LoadingAudio); }
 
     void setStateToAudioLoaded() { _setState(AudioLoaded); }
 

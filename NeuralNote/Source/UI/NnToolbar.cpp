@@ -158,7 +158,7 @@ void NnToolbar::updateEnablements()
 
     // Not while recording: clearing would stop the recording behind the record button's back.
     const State state = mProcessor.getState();
-    mClearButton.setEnabled(state == AudioLoaded || state == Processing || state == Paused
+    mClearButton.setEnabled(state == LoadingAudio || state == AudioLoaded || state == Processing || state == Paused
                             || state == PopulatedAudioAndMidiRegions);
 
     resized();
@@ -219,6 +219,7 @@ void NnToolbar::_clearOneStep()
             mProcessor.clearTranscription();
             break;
 
+        case LoadingAudio:
         case AudioLoaded:
             mProcessor.clear();
             break;

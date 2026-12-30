@@ -111,6 +111,11 @@ void NeuralNoteAudioProcessor::setStateInformation(const void* data, int sizeInB
                     "NeuralNoteAudioProcessor: restoring state: " + String(sizeInBytes) + " bytes, saved by "
                         + full_state_tree.getProperty(NnId::NeuralNoteVersionId).toString());
 
+    // Otherwise it would land on top of what is restored below.
+    if (getState() == LoadingAudio) {
+        clear();
+    }
+
     ParameterHelpers::updateParametersFromState(full_state_tree.getChildWithName(NnId::ParametersId), mParams);
 
     _updateValueTree(full_state_tree.getChildWithName(NnId::NeuralNoteStateId));

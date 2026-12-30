@@ -18,6 +18,14 @@ SourceAudioManager::SourceAudioManager(NeuralNoteAudioProcessor* inProcessor)
 SourceAudioManager::~SourceAudioManager()
 {
     mProcessor->removeListenerFromStateValueTree(this);
+
+    _cancelLoad();
+
+    // Resampling cannot be interrupted.
+    const bool finished = mLoadPool.removeAllJobs(true, 30000);
+    jassertquiet(finished);
+
+    cancelPendingUpdate();
 }
 
 void SourceAudioManager::prepareToPlay(double inSampleRate, int inSamplesPerBlock)
@@ -26,14 +34,15 @@ void SourceAudioManager::prepareToPlay(double inSampleRate, int inSamplesPerBloc
         stopRecording();
     }
 
-    mSampleRate = inSampleRate;
     mDownSampler.prepareToPlay(inSampleRate, inSamplesPerBlock, TRANSCRIPTION_SAMPLE_RATE);
     mInternalDownsampledBuffer.setSize(
         1, static_cast<int>(std::ceil(TRANSCRIPTION_SAMPLE_RATE / inSampleRate * inSamplesPerBlock)) + 5);
 
-    // canPlay(), not a list of states: the question is whether there is source audio to keep
-    // playable, which is true from the moment a file is loaded and before anything is transcribed.
-    if (mProcessor->canPlay() && !juce::exactlyEqual(mSampleRate, mSourceAudioSampleRate)) {
+    const ScopedLock sl(mProcessor->getCallbackLock());
+    mSampleRate = inSampleRate;
+
+    // Audio that is still loading is not here yet: _applyLoad compares the rates once it is.
+    if (mSourceAudio.getNumSamples() > 0 && !juce::exactlyEqual(mSampleRate, mSourceAudioSampleRate)) {
         AudioBuffer<float> tmp_buffer;
         AudioUtils::resampleBuffer(mSourceAudio, tmp_buffer, mSourceAudioSampleRate, mSampleRate);
         mSourceAudio = std::move(tmp_buffer);
@@ -219,6 +228,27 @@ void SourceAudioManager::stopRecording()
         return;
     }
 
+    _endRecording();
+
+    // Record then stop before a block came in: there is no audio to load, and going to AudioLoaded
+    // would offer transport and transcription over an empty buffer.
+    if (mNumSamplesAcquired == 0 || mNumSamplesAcquiredDown == 0) {
+        mProcessor->clear();
+        return;
+    }
+
+    const auto load = std::make_shared<Load>();
+    load->file = mSourceFile;
+    load->downsampledFile = mRecordedFileDown;
+
+    mProcessor->getValueTree().setPropertyExcludingListener(
+        this, NnId::SourceAudioNativeSrPathId, mSourceFile.getFullPathName(), nullptr);
+
+    _startLoad(load);
+}
+
+void SourceAudioManager::_endRecording()
+{
     {
         ScopedLock sl(mWriterLock);
         mIsRecording.store(false);
@@ -233,138 +263,252 @@ void SourceAudioManager::stopRecording()
     NnLogger::write(NnLogger::Level::Info,
                     "SourceAudioManager: recording stopped after "
                         + String(static_cast<double>(mNumSamplesAcquiredDown) / TRANSCRIPTION_SAMPLE_RATE, 1) + " s");
-
-    // Record then stop before a block came in: there is no audio to load, and going to AudioLoaded
-    // would offer transport and transcription over an empty buffer.
-    if (mNumSamplesAcquired == 0 || mNumSamplesAcquiredDown == 0) {
-        mProcessor->clear();
-        return;
-    }
-
-    bool success = AudioUtils::loadAudioFile(mSourceFile, mSourceAudio, mSourceAudioSampleRate);
-    jassert(juce::exactlyEqual(mSourceAudioSampleRate, mSampleRate));
-
-    // Should def not happen
-    if (!success) {
-        mProcessor->clear();
-        NnLogger::write(NnLogger::Level::Error, "SourceAudioManager: Could not load the recorded audio sample.");
-        NativeMessageBox::showMessageBoxAsync(
-            MessageBoxIconType::NoIcon, "Could not load the recorded audio sample.", "");
-        return;
-    }
-
-    double dummy_sr;
-    const auto downsampled_audio = std::make_shared<AudioBuffer<float>>();
-    success = AudioUtils::loadAudioFile(mRecordedFileDown, *downsampled_audio, dummy_sr);
-    jassert(juce::exactlyEqual(dummy_sr, TRANSCRIPTION_SAMPLE_RATE));
-
-    // Should def not happen
-    if (!success) {
-        mProcessor->clear();
-        NnLogger::write(NnLogger::Level::Error, "SourceAudioManager: Could not load the recorded audio sample.");
-        NativeMessageBox::showMessageBoxAsync(
-            MessageBoxIconType::NoIcon, "Could not load the recorded audio sample.", "");
-        return;
-    }
-
-    mDownsampledSourceAudio = downsampled_audio;
-
-    // Rebuild from the buffer that will actually be played and transcribed, rather than keeping the
-    // peaks accumulated live off the FIFO: this went to disk as 16-bit and came back, so the two
-    // are no longer quite the same audio.
-    // The tempo the take was played to is the one to export it at, so the toolbar field follows it.
-    if (const double host_bpm = mHostBpm.load(); host_bpm > 0.0) {
-        mProcessor->getValueTree().setProperty(NnId::ExportTempoId, host_bpm, nullptr);
-    }
-
-    mWaveformPeaks.buildFrom(
-        {mDownsampledSourceAudio->getReadPointer(0), static_cast<size_t>(mDownsampledSourceAudio->getNumSamples())});
-    sendChangeMessage();
-
-    auto& tree = mProcessor->getValueTree();
-    tree.setPropertyExcludingListener(this, NnId::SourceAudioNativeSrPathId, mSourceFile.getFullPathName(), nullptr);
-
-    mProcessor->setStateToAudioLoaded();
 }
 
-bool SourceAudioManager::onFileDrop(const File& inFile)
+bool SourceAudioManager::_canLoadFile() const
 {
     const State state = mProcessor->getState();
 
-    if (state == EmptyAudioAndMidiRegions || state == AudioLoaded || state == Paused
-        || state == PopulatedAudioAndMidiRegions) {
-        mProcessor->clear();
-        bool success = AudioUtils::loadAudioFile(inFile, mSourceAudio, mSourceAudioSampleRate);
+    return state == EmptyAudioAndMidiRegions || state == LoadingAudio || state == AudioLoaded || state == Paused
+           || state == PopulatedAudioAndMidiRegions;
+}
 
-        if (!success) {
-            mProcessor->clear();
-            NnLogger::write(NnLogger::Level::Warning,
-                            "SourceAudioManager: Could not load the audio file (" + inFile.getFileExtension() + ").");
+bool SourceAudioManager::loadFile(const File& inFile)
+{
+    if (!_canLoadFile()) {
+        jassertfalse;
+        return false;
+    }
+
+    _startLoad(_prepareFileLoad(inFile));
+    return true;
+}
+
+void SourceAudioManager::_loadFileNow(const File& inFile)
+{
+    if (!_canLoadFile()) {
+        jassertfalse;
+        return;
+    }
+
+    const auto load = _prepareFileLoad(inFile);
+
+    do {
+        load->playbackSampleRate = mSampleRate;
+        _runLoad(*load);
+    } while (!_applyLoad(*load));
+}
+
+std::shared_ptr<SourceAudioManager::Load> SourceAudioManager::_prepareFileLoad(const File& inFile)
+{
+    mProcessor->clear();
+
+    mDroppedFilename = inFile.getFileNameWithoutExtension();
+    mSourceFile = inFile;
+
+    // Before the audio is there, so that a session saved meanwhile still names it.
+    mProcessor->getValueTree().setPropertyExcludingListener(
+        this, NnId::SourceAudioNativeSrPathId, inFile.getFullPathName(), nullptr);
+
+    auto load = std::make_shared<Load>();
+    load->file = inFile;
+    return load;
+}
+
+void SourceAudioManager::_runLoad(Load& ioLoad)
+{
+    const ScopeGuard signal_closed {[&ioLoad] { ioLoad.filesClosed.signal(); }};
+    const auto is_cancelled = [&ioLoad] { return ioLoad.isCancelled.load(); };
+
+    if (!ioLoad.isDecoded) {
+        const double start_ms = Time::getMillisecondCounterHiRes();
+
+        if (!AudioUtils::loadAudioFile(ioLoad.file, ioLoad.sourceAudio, ioLoad.sourceAudioSampleRate, is_cancelled)) {
+            return;
+        }
+
+        const auto downsampled_audio = std::make_shared<AudioBuffer<float>>();
+
+        if (ioLoad.isRecording()) {
+            double downsampled_rate = 0.0;
+
+            if (!AudioUtils::loadAudioFile(
+                    ioLoad.downsampledFile, *downsampled_audio, downsampled_rate, is_cancelled)) {
+                return;
+            }
+
+            jassert(juce::exactlyEqual(downsampled_rate, TRANSCRIPTION_SAMPLE_RATE));
+        }
+
+        ioLoad.filesClosed.signal();
+        const double decoded_ms = Time::getMillisecondCounterHiRes();
+
+        if (!ioLoad.isRecording()) {
+            // Downmix and downsample to the rate the model expects, in one pass
+            AudioUtils::resampleBufferToMono(
+                ioLoad.sourceAudio, *downsampled_audio, ioLoad.sourceAudioSampleRate, TRANSCRIPTION_SAMPLE_RATE);
+        }
+
+        ioLoad.waveformPeaks.buildFrom(
+            {downsampled_audio->getReadPointer(0), static_cast<size_t>(downsampled_audio->getNumSamples())});
+        ioLoad.downsampledSourceAudio = downsampled_audio;
+        ioLoad.isDecoded = true;
+
+        NnLogger::write(NnLogger::Level::Info,
+                        "SourceAudioManager: loaded a " + ioLoad.file.getFileExtension()
+                            + " file: " + String(ioLoad.sourceAudioSampleRate) + " Hz, "
+                            + String(ioLoad.sourceAudio.getNumChannels()) + " channels, "
+                            + String(ioLoad.sourceAudio.getNumSamples() / ioLoad.sourceAudioSampleRate, 1)
+                            + " s, decoded in " + String(roundToInt(decoded_ms - start_ms)) + " ms, downsampled in "
+                            + String(roundToInt(Time::getMillisecondCounterHiRes() - decoded_ms)) + " ms");
+    }
+
+    if (ioLoad.isCancelled || juce::exactlyEqual(ioLoad.sourceAudioSampleRate, ioLoad.playbackSampleRate)) {
+        return;
+    }
+
+    AudioBuffer<float> resampled_audio;
+    AudioUtils::resampleBuffer(
+        ioLoad.sourceAudio, resampled_audio, ioLoad.sourceAudioSampleRate, ioLoad.playbackSampleRate);
+    ioLoad.sourceAudio = std::move(resampled_audio);
+    ioLoad.sourceAudioSampleRate = ioLoad.playbackSampleRate;
+}
+
+void SourceAudioManager::_startLoad(const std::shared_ptr<Load>& inLoad)
+{
+    inLoad->playbackSampleRate = mSampleRate;
+    inLoad->isFinished = false;
+
+    {
+        const ScopedLock sl(mLoadLock);
+        mLoad = inLoad;
+    }
+
+    mProcessor->setStateToLoadingAudio();
+
+    mLoadPool.addJob([this, inLoad] {
+        _runLoad(*inLoad);
+        inLoad->isFinished = true;
+        triggerAsyncUpdate();
+    });
+}
+
+void SourceAudioManager::_cancelLoad()
+{
+    std::shared_ptr<Load> load;
+
+    {
+        const ScopedLock sl(mLoadLock);
+        load = std::exchange(mLoad, nullptr);
+    }
+
+    if (load == nullptr) {
+        return;
+    }
+
+    load->isCancelled = true;
+
+    // The recorded files are about to be deleted, which Windows refuses while they are open.
+    if (load->isRecording()) {
+        load->filesClosed.wait();
+    }
+}
+
+void SourceAudioManager::handleAsyncUpdate()
+{
+    std::shared_ptr<Load> load;
+
+    {
+        const ScopedLock sl(mLoadLock);
+
+        // The update can come from a load that has been cancelled or replaced since.
+        if (mLoad == nullptr || !mLoad->isFinished) {
+            return;
+        }
+
+        load = std::exchange(mLoad, nullptr);
+    }
+
+    if (!_applyLoad(*load)) {
+        _startLoad(load);
+    }
+}
+
+bool SourceAudioManager::_applyLoad(Load& inLoad)
+{
+    if (!inLoad.isDecoded) {
+        mProcessor->clear();
+
+        if (inLoad.isRecording()) {
+            NnLogger::write(NnLogger::Level::Error, "SourceAudioManager: Could not load the recorded audio sample.");
             NativeMessageBox::showMessageBoxAsync(
-                MessageBoxIconType::NoIcon,
-                "Could not load the audio file.",
-                "Check your file format (Accepted formats: "
-                    + AudioUtils::getSupportedAudioFileExtensions().joinIntoString(", ") + ").");
+                MessageBoxIconType::NoIcon, "Could not load the recorded audio sample.", "");
+            return true;
+        }
+
+        NnLogger::write(NnLogger::Level::Warning,
+                        "SourceAudioManager: Could not load the audio file (" + inLoad.file.getFileExtension() + ").");
+        NativeMessageBox::showMessageBoxAsync(MessageBoxIconType::NoIcon,
+                                              "Could not load the audio file.",
+                                              "Check your file format (Accepted formats: "
+                                                  + AudioUtils::getSupportedAudioFileExtensions().joinIntoString(", ")
+                                                  + ").");
+        return true;
+    }
+
+    {
+        const ScopedLock sl(mProcessor->getCallbackLock());
+
+        if (!juce::exactlyEqual(inLoad.sourceAudioSampleRate, mSampleRate)) {
             return false;
         }
 
-        NnLogger::write(NnLogger::Level::Info,
-                        "SourceAudioManager: loaded a " + inFile.getFileExtension() + " file: "
-                            + String(mSourceAudioSampleRate) + " Hz, " + String(mSourceAudio.getNumChannels())
-                            + " channels, " + String(mSourceAudio.getNumSamples() / mSourceAudioSampleRate, 1) + " s");
+        // A swap, so that nothing is freed under the lock.
+        std::swap(mSourceAudio, inLoad.sourceAudio);
+        mSourceAudioSampleRate = inLoad.sourceAudioSampleRate;
+    }
 
-        // Downmix and downsample to the rate the model expects, in one pass
-        const auto downsampled_audio = std::make_shared<AudioBuffer<float>>();
-        AudioUtils::resampleBufferToMono(
-            mSourceAudio, *downsampled_audio, mSourceAudioSampleRate, TRANSCRIPTION_SAMPLE_RATE);
-        mDownsampledSourceAudio = downsampled_audio;
+    // Before the buffer they borrow from replaces the one the current peaks may borrow from.
+    mWaveformPeaks.takeFrom(inLoad.waveformPeaks);
+    mDownsampledSourceAudio = inLoad.downsampledSourceAudio;
 
-        // Resample to current plugin sample rate for playback
-        if (!juce::exactlyEqual(mSourceAudioSampleRate, mSampleRate)) {
-            AudioBuffer<float> tmp_buffer;
-            AudioUtils::resampleBuffer(mSourceAudio, tmp_buffer, mSourceAudioSampleRate, mSampleRate);
-            mSourceAudio = std::move(tmp_buffer);
-            mSourceAudioSampleRate = mSampleRate;
+    if (inLoad.isRecording()) {
+        // The tempo the take was played to is the one to export it at, so the toolbar field follows it.
+        if (const double host_bpm = mHostBpm.load(); host_bpm > 0.0) {
+            mProcessor->getValueTree().setProperty(NnId::ExportTempoId, host_bpm, nullptr);
         }
-
+    } else {
         mNumSamplesAcquiredDown = static_cast<unsigned long long>(mDownsampledSourceAudio->getNumSamples());
         mNumSamplesAcquired = static_cast<unsigned long long>(mSourceAudio.getNumSamples());
         mDuration = static_cast<double>(mNumSamplesAcquiredDown) / TRANSCRIPTION_SAMPLE_RATE;
-
-        mDroppedFilename = inFile.getFileNameWithoutExtension();
-        mSourceFile = inFile;
-
-        mExportStartOffsetSeconds = 0.0;
-        mHostBpm = 0.0;
-
-        auto& tree = mProcessor->getValueTree();
-        tree.setPropertyExcludingListener(this, NnId::SourceAudioNativeSrPathId, inFile.getFullPathName(), nullptr);
-
-        mWaveformPeaks.buildFrom(
-            {mDownsampledSourceAudio->getReadPointer(0), static_cast<size_t>(mDownsampledSourceAudio->getNumSamples())});
-        sendChangeMessage();
-
-        // No transcription yet: the user starts one from the piano roll, once they have had the
-        // chance to pick which instruments it should look for.
-        mProcessor->setStateToAudioLoaded();
-
-    } else {
-        jassertfalse;
     }
 
+    sendChangeMessage();
+
+    // No transcription yet: the user starts one from the piano roll, once they have had the
+    // chance to pick which instruments it should look for.
+    mProcessor->setStateToAudioLoaded();
     return true;
 }
 
 void SourceAudioManager::clear()
 {
     if (mIsRecording) {
-        stopRecording();
+        _endRecording();
     }
+
+    _cancelLoad();
 
     // Before the buffers go: the peaks borrow mDownsampledSourceAudio rather than copying it.
     mWaveformPeaks.clear();
 
-    mSourceAudio = {};
+    AudioBuffer<float> old_source_audio;
+
+    {
+        const ScopedLock sl(mProcessor->getCallbackLock());
+        std::swap(mSourceAudio, old_source_audio);
+    }
+
     mDownsampledSourceAudio = std::make_shared<AudioBuffer<float>>();
 
     mNumSamplesAcquiredDown = 0;
@@ -457,7 +601,7 @@ void SourceAudioManager::valueTreePropertyChanged(ValueTree& treeWhosePropertyHa
                 return;
             }
 
-            onFileDrop(File(path));
+            _loadFileNow(File(path));
 
             // If loading state from recorded audio, add to files to delete on clear.
             if (NNFileUtils::isRecordingFile(mSourceFile)) {

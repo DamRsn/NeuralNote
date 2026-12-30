@@ -122,7 +122,7 @@ void PianoRoll::updateEnablements()
     // there is to do here, so it is held back until there is a transcription to follow.
     const State state = mProcessor->getState();
 
-    mPlayhead.setVisible(state != AudioLoaded && state != EmptyAudioAndMidiRegions);
+    mPlayhead.setVisible(mProcessor->hasTranscription() || state == Recording);
     notesChanged();
 }
 

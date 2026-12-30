@@ -11,10 +11,16 @@
 
 namespace AudioUtils
 {
-bool loadAudioFile(const juce::File& inFile, AudioBuffer<float>& outBuffer, double& outSampleRate)
+// Between two checks for a cancellation.
+static constexpr int READ_CHUNK_SAMPLES = 1 << 18;
+
+bool loadAudioFile(const juce::File& inFile,
+                   AudioBuffer<float>& outBuffer,
+                   double& outSampleRate,
+                   const std::function<bool()>& inShouldCancel)
 {
     if (inFile.hasFileExtension(".mp3")) {
-        return _loadMP3File(inFile, outBuffer, outSampleRate);
+        return _loadMP3File(inFile, outBuffer, outSampleRate, inShouldCancel);
     }
 
     // Register different audio formats
@@ -34,9 +40,17 @@ bool loadAudioFile(const juce::File& inFile, AudioBuffer<float>& outBuffer, doub
 
     outBuffer.setSize(num_channels, num_source_samples);
 
-    // Read source file. If not successful, return false
-    if (!format_reader->read(&outBuffer, 0, num_source_samples, 0, true, true))
-        return false;
+    for (int start = 0; start < num_source_samples; start += READ_CHUNK_SAMPLES) {
+        if (inShouldCancel != nullptr && inShouldCancel()) {
+            return false;
+        }
+
+        const int num_samples = std::min(READ_CHUNK_SAMPLES, num_source_samples - start);
+
+        if (!format_reader->read(&outBuffer, start, num_samples, start, true, true)) {
+            return false;
+        }
+    }
 
     return true;
 }
@@ -135,7 +149,10 @@ void resampleBufferToMono(const AudioBuffer<float>& inBuffer,
     jassertquiet(num_samples_after_resample == num_expected_samples_after_resample);
 }
 
-bool _loadMP3File(const juce::File& inFile, juce::AudioBuffer<float>& outBuffer, double& outSampleRate)
+bool _loadMP3File(const juce::File& inFile,
+                  juce::AudioBuffer<float>& outBuffer,
+                  double& outSampleRate,
+                  const std::function<bool()>& inShouldCancel)
 {
     // Read through JUCE rather than mp3dec_load: minimp3 opens paths with CreateFileA on Windows,
     // which misreads a UTF-8 path containing non-ASCII characters.
@@ -144,10 +161,20 @@ bool _loadMP3File(const juce::File& inFile, juce::AudioBuffer<float>& outBuffer,
         return false;
     }
 
+    // Called per frame. Anything but zero stops the decoding.
+    const auto on_frame = [](void* inUserData, size_t, uint64_t, mp3dec_frame_info_t*) {
+        const auto& should_cancel = *static_cast<const std::function<bool()>*>(inUserData);
+        return should_cancel != nullptr && should_cancel() ? MP3D_E_USER : 0;
+    };
+
     mp3dec_t mp3d;
     mp3dec_file_info_t info {};
-    int loadResult =
-        mp3dec_load_buf(&mp3d, static_cast<const uint8_t*>(data.getData()), data.getSize(), &info, nullptr, nullptr);
+    int loadResult = mp3dec_load_buf(&mp3d,
+                                     static_cast<const uint8_t*>(data.getData()),
+                                     data.getSize(),
+                                     &info,
+                                     on_frame,
+                                     const_cast<std::function<bool()>*>(&inShouldCancel));
 
     // minimp3 returns success with no channels when it finds no mp3 frame.
     if (loadResult || info.channels <= 0 || info.samples == 0) {

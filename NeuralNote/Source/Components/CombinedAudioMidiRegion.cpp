@@ -47,7 +47,7 @@ bool CombinedAudioMidiRegion::isInterestedInFileDrag(const StringArray& files)
     const State state = mProcessor->getState();
 
     // Anything but a run in flight or a recording: dropping replaces whatever is loaded.
-    return state == EmptyAudioAndMidiRegions || state == AudioLoaded || state == Paused
+    return state == EmptyAudioAndMidiRegions || state == LoadingAudio || state == AudioLoaded || state == Paused
            || state == PopulatedAudioAndMidiRegions;
 }
 
@@ -107,14 +107,7 @@ bool CombinedAudioMidiRegion::loadAudioFile(const String& inPath)
         return false;
     }
 
-    bool success = mProcessor->getSourceAudioManager()->onFileDrop(inPath);
-
-    if (success) {
-        refreshForAudioLength();
-    }
-
-    repaint();
-    return success;
+    return mProcessor->getSourceAudioManager()->loadFile(inPath);
 }
 
 void CombinedAudioMidiRegion::fileDragEnter(const StringArray& files, int x, int y)

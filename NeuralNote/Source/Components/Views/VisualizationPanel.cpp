@@ -189,7 +189,7 @@ void VisualizationPanel::resized()
 void VisualizationPanel::_layOutTranscribeButton()
 {
     const State state = mProcessor->getState();
-    const bool roll_is_idle = state == AudioLoaded || state == EmptyAudioAndMidiRegions;
+    const bool roll_is_idle = state == AudioLoaded || state == LoadingAudio || state == EmptyAudioAndMidiRegions;
     const bool has_model = NNFileUtils::isAnyModelInstalled();
 
     // Centred on the piano roll, which is the viewport minus the waveform and ruler above it.

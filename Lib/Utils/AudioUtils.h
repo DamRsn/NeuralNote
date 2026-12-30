@@ -7,6 +7,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 
@@ -23,9 +24,13 @@ namespace AudioUtils
  * @param inFile Audio file to load.
  * @param outBuffer Buffer where to load audio data. Will be resized to correct number of channels and samples.
  * @param outSampleRate Will be set to audio file sample rate.
+ * @param inShouldCancel Checked regularly if set. Returning true makes the load fail early.
  * @return Whether the load was sucessfull or not.
  */
-bool loadAudioFile(const juce::File& inFile, AudioBuffer<float>& outBuffer, double& outSampleRate);
+bool loadAudioFile(const juce::File& inFile,
+                   AudioBuffer<float>& outBuffer,
+                   double& outSampleRate,
+                   const std::function<bool()>& inShouldCancel = {});
 
 /**
  * @brief Get the Supported Audio File Extensions object (.wav, .aiff, .flac, .ogg, .mp3 ...)
@@ -76,9 +81,13 @@ void resampleBufferToMono(const AudioBuffer<float>& inBuffer,
  * @param inFile mp3 file to read
  * @param outBuffer output buffer on which to read the data
  * @param outSampleRate File sample rate
+ * @param inShouldCancel As for loadAudioFile
  * @return Whether file load was a success
  */
-bool _loadMP3File(const juce::File& inFile, juce::AudioBuffer<float>& outBuffer, double& outSampleRate);
+bool _loadMP3File(const juce::File& inFile,
+                  juce::AudioBuffer<float>& outBuffer,
+                  double& outSampleRate,
+                  const std::function<bool()>& inShouldCancel);
 
 } // namespace AudioUtils
 
